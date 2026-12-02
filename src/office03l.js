@@ -9,18 +9,21 @@ const assetRoot=new URL(".",import.meta.url);
 const mobile=matchMedia("(pointer:coarse)").matches;
 const world=(x,y)=>[(x-644)/30,(y-197)/30];
 const locations={
+  arrival:["电梯厅",763,570,763,333],
+  corridor:["公司招牌与入口",763,370,713,335],
   reception:["接待大堂",781,286,1028,201],
+  frontdesk:["接待工作台",680,151,644,202],
   lounge:["沙发等候区",837,274,973,211],
   exhibit:["产品展示墙",823,263,954,323],
-  tea:["茶室与吧台",1096,186,1170,106],
+  tea:["茶室与吧台",1100,149,1182,137],
   meeting:["会议室",1098,230,1184,274],
   studio:["直播室",974,117,1058,94],
-  work:["公共办公区",555,277,353,118],
-  owner:["老板办公室一",216,174,111,113],
-  director:["老板办公室二",214,294,104,351],
+  work:["公共办公区",557,286,357,126],
+  owner:["老板办公室一",160,181,90,148],
+  director:["老板办公室二",158,294,88,341],
   interview:["人事面试室",748,119,797,86],
-  pantry:["茶水间",867,117,878,82],
-  storage:["杂物室",706,119,679,79]
+  pantry:["茶水间",894,124,851,95],
+  storage:["杂物室",662,124,620,99]
 };
 function groundFurniture(bounds){
  const feet=bounds.filter(([x,z,X,Z])=>X-x>.3&&Z-z>.3&&X-x<4.2&&Z-z<3);
@@ -51,8 +54,8 @@ async function init(){
  renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFShadowMap;
  renderer.shadowMap.autoUpdate=false;
  const [model,bounds,{sky,byKey}]=await Promise.all([
-  new GLTFLoader().loadAsync(new URL("03l-office.glb",assetRoot).href),
-  data("03l-collision.json"),data("../design/material-library.json").then(lib=>loadSurfaceSet(lib,assetRoot,renderer,mobile))
+  new GLTFLoader().loadAsync(new URL("03l-office.glb?v=03n",assetRoot).href),
+  data("03l-collision.json?v=03n"),data("../design/material-library.json").then(lib=>loadSurfaceSet(lib,assetRoot,renderer,mobile))
  ]);
  sky.mapping=THREE.EquirectangularReflectionMapping;scene.environment=sky;
  scene.environmentIntensity=.72;scene.environmentRotation.y=2.0;
@@ -63,11 +66,11 @@ async function init(){
  sun.castShadow=true;Object.assign(sun.shadow.camera,{left:-24,right:24,top:15,bottom:-15,far:80});
  sun.shadow.camera.updateProjectionMatrix();sun.shadow.mapSize.set(mobile?1024:2048,mobile?1024:2048);
  sun.shadow.bias=-.00025;sun.shadow.normalBias=.018;scene.add(sun);
- for(const [px,py,power,color] of [[917,228,26,0xffdfa9],[909,302,28,0xffce91],[658,196,21,0xffe7c4],[1136,112,16,0xffdbab],[1202,146,10,0xffdab3],[1168,266,20,0xffe6c8],[1016,96,12,0xffffff],[398,175,30,0xffedd4]]){
+ for(const [px,py,power,color] of [[763,470,24,0xffe0b8],[763,603,24,0xffe3bb],[763,364,19,0xffe6bf],[657,362,18,0xffdeb6],[917,228,26,0xffdfa9],[909,302,28,0xffce91],[658,196,21,0xffe7c4],[1136,112,16,0xffdbab],[1210,152,10,0xffdab3],[1168,266,20,0xffe6c8],[1016,96,12,0xffffff],[398,175,30,0xffedd4]]){
   const [x,z]=world(px,py),lamp=new THREE.PointLight(color,power,11,2);
   lamp.position.set(x,2.8,z);scene.add(lamp);
  }
- const group=model.scene,roof=[],materials=new Set();
+ const group=model.scene,roof=[],blinds=new Map(),materials=new Set();
  group.traverse(mesh=>{
   if(!mesh.isMesh)return;
   const mat=mesh.material;
@@ -81,9 +84,36 @@ async function init(){
   }
   const ceiling=mesh.name.startsWith("Roof"),glass=mesh.name.startsWith("Glass");
   if(ceiling)roof.push(mesh);
+  const drop=/^Blind(\d+)/.exec(mesh.name);
+  if(drop){
+   const depth=Number(drop[1])/100;
+   if(!blinds.has(depth))blinds.set(depth,[]);
+   blinds.get(depth).push(mesh);
+  }
   mesh.castShadow=!ceiling&&!glass;mesh.receiveShadow=!glass;
  });
  scene.add(group,groundFurniture(bounds));
+ const rollers=[];
+ for(const [depth,panels] of blinds){
+  const pivot=new THREE.Group();pivot.position.y=2.97;scene.add(pivot);
+  const hemGroup=new THREE.Group();scene.add(hemGroup);
+  for(const panel of panels){
+   if(panel.material.name==="bronze")hemGroup.attach(panel);
+   else pivot.attach(panel);
+  }
+  rollers.push({pivot,hemGroup,depth});
+ }
+ const shade=$("shade"),shadeModes=["放下卷帘","收起卷帘","还原卷帘"];let shadeMode=0;
+ shade.hidden=false;shade.textContent=shadeModes[0];
+ shade.onclick=()=>{
+  shadeMode=(shadeMode+1)%3;
+  for(const {pivot,hemGroup,depth} of rollers){
+   const drop=shadeMode===0?depth:shadeMode===1?2.82:.08;
+   pivot.scale.y=drop/depth;
+   hemGroup.position.y=depth-drop;
+  }
+  shade.textContent=shadeModes[shadeMode];renderer.shadowMap.needsUpdate=true;dirty=true;
+ };
  const reflect=renderer.extensions.has("EXT_color_buffer_float")?makeCorridorReflection(mobile):null;
  if(reflect){
   reflect.scale.set(10.98/2.26,6.12/14.4,1);
@@ -93,13 +123,11 @@ async function init(){
  const orbit=new OrbitControls(bird,canvas);orbit.enablePan=false;orbit.minZoom=.7;orbit.maxZoom=3.8;orbit.maxPolarAngle=Math.PI*.32;
  const walker=new WalkControls(eye,canvas,{joystick:$("joystick")});
  const colliders=bounds.map(([minX,minZ,maxX,maxZ])=>({minX,minZ,maxX,maxZ}));
- // The preview starts inside the lease; keep the walk inside its open main entrance.
- colliders.push({minX:(622-644)/30,maxX:(692-644)/30,minZ:(331-197)/30,maxZ:(335-197)/30});
  walker.setModel({colliders,heights:{eye:1.56}});
  const menu=$("destination");
  for(const [id,[label]] of Object.entries(locations))menu.add(new Option(label,id));
  const neutral=new THREE.Color("#d5d1c7");
- let inside=true,dirty=true,lastLocation="reception";
+ let inside=true,dirty=true,lastLocation="arrival";
  function resetInput(){walker.keys.clear();walker.look=null;walker.stick=null;walker.showStick();}
  function move(id){
   const where=locations[id]||locations.reception;
@@ -115,7 +143,7 @@ async function init(){
   scene.background=value?sky:neutral;
   if(reflect)reflect.visible=value;
   renderer.shadowMap.needsUpdate=true;
-  if(!value){bird.position.set(0,35,16);orbit.target.set(0,0,.3);bird.zoom=1;bird.updateProjectionMatrix();orbit.update();}
+  if(!value){bird.position.set(0,43,19);orbit.target.set(0,0,6.3);bird.zoom=1;bird.updateProjectionMatrix();orbit.update();}
   $("mode").textContent=value?"全层鸟瞰":"返回室内";$("mode").setAttribute("aria-pressed",String(!value));
   $("location").textContent=value?locations[lastLocation][0]:"全层鸟瞰";
   $("help").textContent=value?(mobile?"左侧滑动行走　·　右侧滑动转向":"WASD 行走　·　拖动转向"):"拖动旋转　·　缩放查看";
@@ -125,11 +153,11 @@ async function init(){
  function resize(){
   const w=canvas.clientWidth,h=canvas.clientHeight,a=w/h;
   renderer.setSize(w,h,false);eye.aspect=a;eye.updateProjectionMatrix();
-  const half=Math.max(6.6,21.5/a);bird.left=-half*a;bird.right=half*a;bird.top=half;bird.bottom=-half;bird.updateProjectionMatrix();dirty=true;
+  const half=Math.max(12.3,21.5/a);bird.left=-half*a;bird.right=half*a;bird.top=half;bird.bottom=-half;bird.updateProjectionMatrix();dirty=true;
  }
  resize();window.addEventListener("resize",resize);orbit.addEventListener("change",()=>dirty=true);
  const id=new URLSearchParams(location.hash.slice(1)).get("room");
- move(Object.hasOwn(locations,id)?id:({'studio-a':'studio','studio-b':'studio'}[id]||'reception'));
+ move(Object.hasOwn(locations,id)?id:({'studio-a':'studio','studio-b':'studio'}[id]||'arrival'));
  if(id==='overview')setMode(false);
  $("mode").disabled=false;menu.disabled=false;
  let prev=performance.now(),snapshot="";
@@ -162,7 +190,7 @@ async function panorama(id){
  function resize(){renderer.setSize(view.clientWidth,view.clientHeight,false);eye.aspect=view.clientWidth/view.clientHeight;eye.updateProjectionMatrix();render();}
  let sequence=0;
  async function load(key){
-  const ticket=++sequence;const map=await new THREE.TextureLoader().loadAsync(new URL("03l-pano-"+key+".jpg",assetRoot).href);
+  const ticket=++sequence;const map=await new THREE.TextureLoader().loadAsync(new URL("03l-pano-"+key+".jpg?v=03n",assetRoot).href);
   if(ticket!==sequence){map.dispose();return;}
   map.colorSpace=THREE.SRGBColorSpace;material.map?.dispose();material.map=map;material.needsUpdate=true;
   eye.position.set(.012,0,0);orbit.update();menu.value=key;

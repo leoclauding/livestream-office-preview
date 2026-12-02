@@ -1,4 +1,4 @@
-"""Build and photograph the 03L lease. Coordinates are the printed 03L plan units."""
+"""Build and photograph the 03N lease. Coordinates are the printed 03N plan units."""
 from pathlib import Path
 from tempfile import gettempdir
 import bpy, json, math, sys, random
@@ -54,7 +54,7 @@ def table(x,y,w,d,h=.75,top='oak'):
 for x,y,w,d in [(644,196.5,1200,269),(139,359.5,190,57)]:
     part('Floor',x,y,w,d,-.14,.14,'lobbyMarble',.003)
     part('Roof ceiling',x,y,w,d,3.21,.12,'white',.001)
-for x,y,w,d in [(139,142,187,158),(139,305,187,161),(1164,269,156,120),(1164,134,156,141),(1016,97,132,65)]:
+for x,y,w,d in [(111,154,131,181),(111,317,131,139),(1164,269,156,120),(1164,134,156,141),(1016,97,132,65)]:
     part('Room floor',x,y,w,d,.001,.012,'oak' if x!=1016 else 'carpet')
 # Each span is drawn only once. Open doors leave the clear width on the plan.
 def wall(x,y,X,Y,style='white'):
@@ -64,14 +64,30 @@ def wall(x,y,X,Y,style='white'):
         strip('Partition',x,y,X,Y,0,3.21,3,style)
         strip('Skirting',x,y,X,Y,.014,.09,3.45,'bronze')
         return
-    base=.38 if style=='window' else .055
-    strip('Sill',x,y,X,Y,0,base,3,'honed' if style=='window' else 'bronze')
-    strip('Glazing',x,y,X,Y,base,2.91-base,.5,'glass')
-    strip('Header',x,y,X,Y,2.93,.28,3,'white')
-    strip('Frame',x,y,X,Y,2.9,.05,2,'bronze')
-    n=max(1,round(L/38))
+    base=.105 if style=='window' else .055
+    strip('Sill',x,y,X,Y,0,base,2.5,'bronze')
+    strip('Glazing',x,y,X,Y,base,3.10-base,.42,'glass')
+    strip('Header',x,y,X,Y,3.10,.11,2.4,'bronze')
+    n=max(1,round(L/44))
     for i in range(n+1):
-        t=i/n;part('Frame',x+(X-x)*t,y+(Y-y)*t,1.2,1.2,base,2.92-base,'bronze',.002)
+        t=i/n;part('Frame',x+(X-x)*t,y+(Y-y)*t,1.1,1.1,base,3.10-base,'bronze',.002)
+    # Independently sized roller modules, with the fabric on the occupied side.
+    offset=1.6 if ((horizontal and y==62) or (not horizontal and x==44)) else -1.6
+    for i in range(n):
+        t=(i+.5)/n;cx=x+(X-x)*t;cy=y+(Y-y)*t
+        if horizontal:cy+=offset
+        else:cx+=offset
+        length=L/n-.6
+        bw,bd=(length,1.8) if horizontal else (1.8,length)
+        part('Roller cassette',cx,cy,bw,bd,2.97,.12,'bronze',.014)
+        # Every textile starts at 2.97 m. The viewer extends each bank about this datum.
+        private=(horizontal and y==132 and x>=948) or (not horizontal and x==948) or (horizontal and y==62 and 948<=cx<1084)
+        tea_window=style=='window' and ((y==Y==62 and x>=1084) or (x==X==1244 and Y<=207))
+        clear_north=style=='window' and y==Y==62 and (598.5<cx<717.5 or 831<cx<948)
+        drop=.08 if tea_window or clear_north else (1.75 if private else (.66 if style=='window' else .24))
+        finish='blue' if private else 'linen'
+        part('Blind panel',cx,cy,length if horizontal else .22,.22 if horizontal else length,2.97-drop,drop,finish,0)
+        part('Blind hem',cx,cy,length if horizontal else .50,.50 if horizontal else length,2.97-drop,.018,'bronze',.003)
 def span(a,b,c,horiz,holes=(),windows=(),finish='white'):
     cuts=sorted({a,b,*[v for s in (*holes,*windows) for v in s if a<=v<=b]})
     for u,v in zip(cuts,cuts[1:]):
@@ -79,24 +95,78 @@ def span(a,b,c,horiz,holes=(),windows=(),finish='white'):
         if any(l<=mid<=r for l,r in holes):continue
         style='window' if any(l<=mid<=r for l,r in windows) else finish
         wall(u,c,v,c,style) if horiz else wall(c,u,c,v,style)
-span(44,1244,62,True,windows=[(122,318),(405,599),(691,885),(974,1168)])
-span(62,388,44,False,windows=[(177,371)])
-span(62,331,1244,False,windows=[(177,313)])
+# Split shared glazing at room corners and at structural piers. All external
+# north, west and east faces are glazed, including the short east-facing return.
+north_piers=(57,361,644,928,1231)
+for u,v in zip([44,178,598.5,717.5,831,948,1084],[178,598.5,717.5,831,948,1084,1244]):
+    span(u,v,62,True,holes=[(x-13,x+13) for x in north_piers],finish='window')
+wall(44,92,44,246,'window');wall(44,246,44,388,'window')
+wall(1244,92,1244,207,'window');wall(1244,207,1244,331,'window')
 span(234,1244,331,True,holes=[(623,691)])
-span(44,234,388,True);span(331,388,234,False)
-span(62,331,234,False,holes=[(158,188),(273,303)],finish='glass')
-wall(44,223,234,223,'wood')
-for x in [629,731,831,948]:wall(x,62,x,132)
-for a,b,door,material in [(629,731,690,'wood'),(731,831,740,'glass'),(831,948,848,'wood'),(948,1084,963,'wood')]:
+wall(44,388,234,388);wall(234,331,234,388,'window')
+span(62,388,178,False,holes=[(158,188),(273,303)],finish='glass')
+wall(44,246,178,246,'glass')
+for x in [598.5,717.5,831,948]:wall(x,62,x,132,'wood' if x in (598.5,717.5) else 'glass')
+for a,b,door,material in [(598.5,717.5,645,'wood'),(717.5,831,740,'glass'),(831,948,876.5,'glass'),(948,1084,963,'glass')]:
     span(a,b,132,True,holes=[(door,door+26)],finish=material)
-span(62,331,1084,False,holes=[(163,189),(221,247)],finish='glass')
-wall(1084,207,1244,207,'wood')
-for px in [75,361,644,928,1215]:slab('Original pier',px,84,26,30,0,3.21,'honed')
-# Open bronze portals mark room entrances.
-for x,y,side in [(234,173,'v'),(234,288,'v'),(703,132,'h'),(753,132,'h'),(861,132,'h'),(976,132,'h'),(1084,176,'v'),(1084,234,'v')]:
-    for s in [-1,1]:
-        part('Portal jamb',x+(13*s if side=='h' else 0),y+(13*s if side=='v' else 0),1.1,1.1,0,2.42,'bronze')
-    part('Transom',x,y,26 if side=='h' else 2,26 if side=='v' else 2,2.42,.79,'wood')
+span(62,331,1084,False,holes=[(172,198),(221,247)],finish='glass')
+wall(1084,207,1244,207,'glass')
+for px in north_piers:slab('Original pier',px,77,26,30,0,3.21,'honed')
+for x,y,side in [(178,173,'v'),(178,288,'v'),(658,132,'h'),(753,132,'h'),(889.5,132,'h'),(976,132,'h'),(1084,185,'v'),(1084,234,'v')]:
+    for k in [-1,1]:
+        part('Portal jamb',x+(13*k if side=='h' else 0),y+(13*k if side=='v' else 0),1.1,1.1,0,2.42,'bronze')
+    strip('Doorhead',x-(13 if side=='h' else 0),y-(13 if side=='v' else 0),x+(13 if side=='h' else 0),y+(13 if side=='v' else 0),2.42,.065,1.5,'bronze')
+    if x==658:part('Solid transom',x,y,26,2,2.485,.725,'wood')
+    else:part('Glazing transom',x,y,26 if side=='h' else .42,26 if side=='v' else .42,2.485,.725,'glass',0)
+# Register the building core to the full-floor drawing, independently of the mirrored lease step.
+arrival=json.loads((root/'design/arrival.json').read_text())
+registration=arrival['registration'];core=arrival['core']
+sx,sy=registration['sourceNorthWest'];mx,my=registration['modelNorthWest']
+def ax(x):
+    return mx+(x-sx)*(registration['modelNorthEast'][0]-mx)/(registration['sourceNorthEast'][0]-sx)
+def ay(y):
+    return my+(y-sy)*(registration['modelOfficeSouth']-my)/(registration['sourceOfficeSouth']-sy)
+west,east=ax(core['westFace']),ax(core['eastFace'])
+mouth,end=ay(core['northEnd']),ay(core['southEnd'])
+axis=(west+east)/2
+for x,y,w,d in [(739,(331+mouth)/2,1010,mouth-331),(axis,(mouth+end)/2,east-west,end-mouth)]:
+    part('Common stone paving',x,y,w,d,-.14,.14,'honed',.002)
+    part('Roof common hallway',x,y,w,d,3.21,.12,'cream',.002)
+wall(1244,331,1244,mouth)
+wall(234,mouth,west,mouth,'honed');wall(east,mouth,1244,mouth,'honed')
+wall(west,mouth,west,end,'honed');wall(east,mouth,east,end,'honed')
+# The original hall continues south into another common passage. Limit walking to the drawn portion.
+solid(axis,end+1,east-west,2)
+for j,(start,stop) in enumerate(core['carBays']):
+    cy=ay((start+stop)/2)
+    for face,side in [(west,1),(east,-1)]:
+        x=face+side*2
+        part('Lift reveal',x,cy,1.5,45,0,2.37,'bronze')
+        for k in (-1,1):
+            part('Brushed lift door',x+side*1.0,cy+k*9.65,.35,19.05,.015,2.235,'steel')
+        part('Lift indicator',x+side*1.0,cy,1.0,9,2.42,.105,'frame')
+        part('Lift floor light',x+side*1.6,cy,.25,2.6,2.45,.035,'warm')
+        part('Call station',x+side*1.1,cy+26,.55,2.7,.95,.26,'bronze')
+        disk('Roof lift downlight',face+side*12,cy,3.17,2.1,.035,'warm')
+for yy in (mouth+12,mouth+87,mouth+166,mouth+245):
+    part('Roof hall light',axis,yy,east-west-10,1.5,3.16,.04,'warm')
+for xx in range(275,1244,74):
+    disk('Roof corridor downlight',xx,(331+mouth)/2,3.16,2.2,.04,'warm')
+part('Sign lighting inset',axis,332.82,77,.6,1.43,.85,'warm')
+part('Company wayfinding sign',axis,333.3,76,.65,1.45,.81,'253d58',.018)
+# Raised lettering faces the lift hall. The sign and corridor directions share the same registered axis.
+def sign_text(body,x,y,z,size):
+    curve=bpy.data.curves.new('Lobby lettering','FONT')
+    curve.body=body;curve.align_x='CENTER';curve.align_y='CENTER';curve.size=size
+    curve.font=bpy.data.fonts.load('/System/Library/Fonts/Hiragino Sans GB.ttc',check_existing=True)
+    curve.extrude=.002;curve.resolution_u=5
+    ob=bpy.data.objects.new('Company sign lettering',curve);sc.collection.objects.link(ob)
+    ob.location=(*xy(x,y),z);ob.rotation_euler.x=math.pi/2;curve.materials.append(mat('white'))
+    bpy.ops.object.select_all(action='DESELECT');ob.select_set(True);bpy.context.view_layer.objects.active=ob
+    bpy.ops.object.convert(target='MESH')
+sign_text(arrival['sign'],axis+7,334.05,1.87,min(.42,1.72/max(1,len(arrival['sign']))))
+for x,z,X,Z in [(axis-30,1.86,axis-16,1.86),(axis-30,1.86,axis-25,2.01),(axis-30,1.86,axis-25,1.71)]:
+    bar('Entrance arrow',x,334.05,z,X,334.05,Z,.019,'white')
 # Wide-format stone slab joints are staggered on alternate rows.
 for j in range(7):
     yy=62+j*40
@@ -104,18 +174,81 @@ for j in range(7):
     for xx in range(70+(j%2)*29,1240,63):
         part('Stone joint',xx,yy+min(40,331-yy)/2,.045,min(40,331-yy),.001,.001,'80796d',0)
 # Main office, desks face their shared spine; one full-scale workstation per person.
-for cx in [297,398,499]:
+for cx in (280,393,493):
+    first=110
+    # Continue the paired desktops up to the north glazing. Seating stays south of the pier.
+    for sign in (-1,1):
+        x=cx+sign*9
+        part('Window end extension',x,78,17.7,28,.73,.06,'oak')
+        part('End support',x,65.8,15,1.8,.025,.705,'steel')
+        solid(x,78,17.7,28)
     for row in range(5):
-        y=113+row*36
+        y=first+row*36
         for sign in [-1,1]:
             x=cx+sign*9
-            furniture('office',x,y,-90 if sign<0 else 90,lambda:lib['furnish_desk'](0,0,1.19,.59))
-            solid(x,y,18,35);solid(cx+sign*30,y,15,15)
-for bx,by,turn in [(127,126,180),(112,345,0)]:
-    furniture('directors',bx,by,turn,lambda:lib['furnish_desk'](0,0,2.08,.84))
-    solid(bx,by,63,25)
-for x in [101,128]:seat(x,313,180)
-seat(126,154,0)
+            furniture('office',x,y,-90 if sign<0 else 90,lambda:lib['furnish_desk'](0,0,1.19,.59,chair_offset=.64))
+            solid(x,y,18,35);solid(cx+sign*28.2,y,16,16)
+# Executive workstations have an inset pedestal, recessed modesty panel and a clear central knee bay.
+def executive_desk(x,y,w,d,staff_side):
+    part('Executive walnut top',x,y,w,d,.725,.063,'wood',.039)
+    part('Desktop writing inset',x,y+staff_side*1.6,w*.47,d*.63,.788,.004,'green',.025)
+    solid(x,y,w,d)
+    outer=x-w/2+3
+    part('Desk return end',outer,y,2.3,d-4,.035,.69,'wood')
+    cabinet_x=x+w/2-10.5
+    part('Executive drawer bank',cabinet_x,y,17,d-5,.08,.64,'oak')
+    part('Pedestal foot',cabinet_x,y,15,d-7,.015,.065,'bronze')
+    for level in range(3):
+        z=.11+level*.193
+        part('Executive drawer face',cabinet_x,y+staff_side*(d/2-2.5),16.6,.4,z,.181,'wood')
+        part('Inset handle',cabinet_x,y+staff_side*(d/2-2.15),5,.3,z+.13,.018,'bronze')
+    part('Inset modesty panel',x,y-staff_side*(d/2-3),w-7,1.4,.26,.44,'oak')
+    part('Display foot',x,y-staff_side*5.5,8,4.3,.791,.018,'steel')
+    part('Display stem',x,y-staff_side*6,.9,1.2,.809,.13,'bronze')
+    part('Monitor body',x,y-staff_side*6,20,.95,.93,.365,'frame')
+    part('LCD',x,y-staff_side*5.45,19.5,.13,.941,.345,'screen')
+    part('Executive keyboard',x,y+staff_side*4.2,12,4.3,.793,.018,'steel')
+    part('Wireless mouse',x+9,y+staff_side*4,1.9,3,.793,.021,'frame')
+    cy=y+staff_side*(d/2+11)
+    furniture('executive task chair',x,cy,180 if staff_side<0 else 0,lambda:lib['chair'](0,0,1,'green'))
+    part('High upholstered back',x,cy+staff_side*6.35,14.1,2.9,.73,.44,'green',.065)
+    solid(x,cy,15.5,15.5)
+executive_desk(102,125,78,31.5,-1)
+executive_desk(96,332,72,30,1)
+for x in (80,112):seat(x,301,180)
+for x in (85,119):seat(x,155)
+# Separate conversation setting in the larger office. Across the table, the tub chair faces the settee.
+furniture('director settee',64,195,-90,lambda:lib['sofa'](0,0,1.73,'linen',facing=1))
+solid(64,195,26,52)
+part('Office lounge rug',89,195,78,65,.015,.014,'rug')
+lib['round_table'](*xy(92,195),.42,.40,'honed');solid(92,195,25,25)
+seat(122,195,90)
+def credenza(x,y,width,faces_south):
+    slab('Cabinet base',x,y,width-3,10,.015,.09,'bronze')
+    part('Low walnut credenza',x,y,width,12,.105,.62,'wood')
+    part('Honed cabinet top',x,y,width+1,13,.725,.033,'honed')
+    face=1 if faces_south else -1
+    for i in range(4):
+        xx=x+(i-1.5)*width/4
+        part('Flush door',xx,y+face*6.1,width/4-.33,.45,.14,.55,'oak')
+        part('Pull',xx,y+face*6.45,3.4,.45,.59,.022,'bronze')
+    for i in range(3):
+        part('Bound catalogue',x-width*.28+i*.5,y,7,5,.76+i*.025,.024,['cream','sage','sand'][i])
+credenza(122,237,86,False)
+credenza(134,378,57,False)
+# Art is mounted on the solid south wall. The window and glazed partitions remain open.
+part('Framed print',131,385.7,52,1.2,1.05,.86,'wood')
+part('Print ground',131,384.9,49,.2,1.08,.80,'cream')
+for px,w,h,col in [(118,7,.42,'sage'),(128,9,.25,'honed'),(142,12,.49,'rust')]:
+    part('Print shape',px,384.7,w,.14,1.19,h,col)
+furniture('director two settee',104,262,180,lambda:lib['sofa'](0,0,1.78,'linen',facing=1))
+solid(104,262,53.4,25)
+def task_lamp(x,y):
+    disk('Task lamp base',x,y,.795,2.4,.035,'bronze')
+    bar('Lamp arm',x,y,.82,x,y,1.09,.012,'bronze')
+    bar('Lamp arm',x,y,1.09,x+3,y,1.16,.012,'bronze')
+    part('Task lamp shade',x+3,y,5,2.4,1.145,.065,'bronze')
+for lx,ly in [(78,124),(119,332)]:task_lamp(lx,ly)
 # Bespoke bench, round table and the two sofas face south and west.
 for x,y,w,turn in [(916,208.5,2.3,180),(985.5,240,1.63,90)]:
     furniture('sofa'+str(w),x,y,turn,lambda w=w:lib['sofa'](0,0,w,'linen',facing=1))
@@ -123,12 +256,36 @@ for x,y,w,turn in [(916,208.5,2.3,180),(985.5,240,1.63,90)]:
 part('Lounge rug',937,230,132,81,.008,.016,'rug')
 lib['round_table'](*xy(922,245),.35,.37,'honed');solid(922,245,20,20)
 # Stone base, floating walnut counter and bronze shadow joints.
-def counter(x,y,w,d,h):
+def counter(x,y,w,d,h,cap_overhang=1.4):
     slab('Recessed plinth',x,y,w-3,d-3,0,.11,'bronze')
     part('Stone monolith',x,y,w,d,.11,h-.20,'barMarble',.065)
-    part('Walnut cap',x,y,w+1.4,d+1.4,h-.09,.09,'wood',.035)
-counter(658,200,122,21,1.05);seat(656,178,180)
-part('Reception screen',646,195,14,1.2,1.08,.29,'frame')
+    part('Walnut cap',x,y,w+cap_overhang,d+cap_overhang,h-.09,.09,'wood',.035)
+# Open on the staff side, with a 74 cm worktop, separate visitor ledge and a lowered signing end.
+rx,ry=657,200
+def desk_part(name,x,y,w,d,z,h,material,bevel=.015):
+    return part(name,rx+x,ry+y,w,d,z,h,material,bevel)
+desk_part('Reception worktop',0,0,122,25,.705,.035,'oak',.025)
+solid(rx,ry,122,25)
+for x in (-59.8,59.8):
+    desk_part('Reception end',x,0,2.4,25,.04,.665,'wood')
+desk_part('Visitor fascia',-18,12,86,2.4,.045,.968,'barMarble',.035)
+desk_part('Visitor ledge',-18,9,86,9,1.013,.042,'wood',.025)
+desk_part('Signing end fascia',43,12,36,2.4,.045,.66,'wood')
+desk_part('Reception toe detail',0,11.6,120,.45,.07,.022,'bronze')
+desk_part('File pedestal',-48,0,19,19,.055,.635,'wood')
+for z in (.09,.29,.49):
+    desk_part('Drawer front',-48,-9.6,18,.6,z,.18,'oak')
+    desk_part('Drawer pull',-48,-10.1,5,.6,z+.12,.018,'bronze')
+desk_part('Monitor foot',-12,2,8,5,.742,.022,'steel')
+desk_part('Monitor arm',-12,2,1.8,1.7,.764,.16,'bronze')
+desk_part('Reception monitor',-12,1.8,18,1.2,.915,.345,'frame')
+desk_part('Reception display',-12,1.10,17.3,.15,.928,.318,'screen')
+desk_part('Reception keyboard',-13,-7.6,13,4.8,.741,.021,'steel')
+desk_part('Reception mouse',-3,-7.5,2.1,3,.741,.028,'frame')
+desk_part('Signing pad',44,2,15,9,.741,.015,'sage')
+desk_part('Pen',48,2,.38,5,.757,.009,'bronze')
+furniture('reception task chair',rx-12,ry-22,180,lambda:lib['chair'](0,0,1,'green'))
+solid(rx-12,ry-22,15,15)
 # Product vitrine: a continuous run of five lit walnut bays on the south wall.
 def display(x,y,w,count,high=2.48):
     slab('Display base',x,y,w,12,0,.38,'wood')
@@ -151,17 +308,35 @@ def display(x,y,w,count,high=2.48):
         part('Light pelmet',cx,y,w/count,12,high-.06,.06,'wood')
         part('Cove',cx,y-4.5,w/count-1,.65,high-.08,.02,'warm')
 display(905,323,280,5)
-lib['shelf'](*xy(690,81),1.85,.38,4,2)
+# Flank each centered doorway with storage or service runs along the side walls.
+# The front 60 cm by the glazing remains clear, including above counter height.
+for x,turn in [(607,-90),(709,90)]:
+    furniture('side stock rack',x,102,turn,lambda:lib['shelf'](0,0,1.40,.39,4,1.76))
+    solid(x,102,11.7,42)
 lib['round_table'](*xy(785,92),.43,.69);seat(760,92,-90);seat(809,92,90)
-counter(875,84,66,16,.89)
-part('Inset sink',865,84,13,8,.893,.012,'steel')
-bar('Tap',865,81,.9,865,81,1.14,.015,'bronze');bar('Spout',865,81,1.14,865,85,1.14,.015,'bronze')
-for i in range(3):part('Pantry overhead',851+i*23,70,22,9,1.48,.64,'wood')
+for x,face,center,length in [(842,1,102,44),(937,-1,112,32)]:
+    slab('Pantry recessed foot',x,center,15,length-2,0,.10,'bronze')
+    part('Pantry case',x,center,16.4,length,.10,.75,'wood')
+    part('Dry service counter',x,center,17.5,length,.85,.04,'honed')
+    for i in range(3):
+        cy=center+(i-1)*length/3
+        part('Side cupboard door',x+face*8.3,cy,.5,length/3-.5,.13,.69,'oak')
+        part('Pull',x+face*8.7,cy,.35,4.3,.73,.018,'bronze')
+for z in (1.36,1.68):
+    part('Cup shelf',840,104,9,37,z,.035,'oak')
+    for y in (92,101,110,118):
+        disk('Stoneware cup',841,y,z+.035,1.35,.085,'cream')
+part('Espresso machine',843,89,8,10,.89,.33,'steel')
+part('Coffee spout',847.3,89,.8,3,1.06,.06,'bronze')
+part('Drip tray',848,89,3,6,.891,.026,'steel')
+disk('Electric kettle',842,112,.892,2.9,.21,'bronze')
+disk('Kettle lid',842,112,1.102,2.7,.016,'steel')
+bar('Kettle handle',842,115,1.06,842,116,.95,.011,'frame')
+for y in (101,107,113):disk('Dry goods canister',938,y,.892,1.9,.19,'cream')
+part('Serving tray',937,122,10,8,.892,.027,'wood')
 # Production set: camera faces east towards the desk and blackout wall.
 furniture('camera',991,94,-90,lambda:lib['tripod'](0,0));solid(991,94,17,17)
 table(1055,96,17,47,.88,'honed')
-for i in range(13):part('Acoustic rib',1079,65+i*5,3,3.6,.015,3.16,'green')
-part('Blackout blind',1017,64,88,1,.37,2.64,'blue')
 for yy in [75,115]:
     bar('Light stand',1015,yy,0,1015,yy,1.87,.022,'steel')
     part('Softbox',1015,yy,2,13,1.68,.37,'frame');part('Diffuser',1016.1,yy,.3,12,1.70,.33,'white')
@@ -173,10 +348,10 @@ seat(1121,266,-90);seat(1215,266,90)
 part('Screen surround',1168,328,69,1.5,1.02,1.28,'frame')
 part('Display glass',1168,327,66,.5,1.05,1.22,'displayGlass')
 # Chinese host tea service. Guests sit south of the table; bar stools look east.
-table(1134,114,65,23,.74)
-seat(1134,90,180)
-for x in [1112,1134,1156]:seat(x,136)
-part('Tea tray',1134,111,30,8,.744,.027,'wood')
+table(1136,102,65,23,.74)
+seat(1136,79,180)
+for x in [1114,1136,1158]:seat(x,125)
+part('Tea tray',1136,99,30,8,.744,.027,'wood')
 def vessel(n,x,y,z,profile,finish):
     verts=[];faces=[];steps=36
     for r,h in profile:
@@ -188,15 +363,15 @@ def vessel(n,x,y,z,profile,finish):
     m=bpy.data.meshes.new(n);m.from_pydata(verts,[],faces);m.update()
     obj=bpy.data.objects.new(n,m);sc.collection.objects.link(obj);obj.location=(*xy(x,y),z);m.materials.append(mat(finish))
     for f in m.polygons:f.use_smooth=True
-for x in [1127,1134,1141]:vessel('Porcelain cup',x,117,.742,[(.021,0),(.034,.04),(.032,.043),(.017,.008)],'white')
-vessel('Gaiwan',1131,110,.772,[(.032,0),(.062,.072),(.064,.078),(.055,.079),(.03,.085),(.016,.091),(.019,.107),(.005,.109)],'white')
-counter(1201.5,146.5,19,55,1.04)
-for yy in [136,161]:
-    disk('Stool seat',1181,yy,.71,6,.07,'rust');disk('Stool column',1181,yy,.045,1.1,.67,'bronze');disk('Stool foot',1181,yy,.015,4.5,.03,'bronze');solid(1181,yy,11,11)
-for i in range(3):
-    part('Bar back shelf',1240,146,6,70,1.1+i*.48,.04,'wood')
-    part('Bar shelf glow',1237.8,146,.4,68,1.08+i*.48,.015,'warm')
-    for j in range(5):disk('Tea canister',1239,124+j*9,1.142+i*.48,1.75,.14+.04*(j%2),'bronze' if j%2 else 'cream')
+for x in [1129,1136,1143]:vessel('Porcelain cup',x,105,.742,[(.021,0),(.034,.04),(.032,.043),(.017,.008)],'white')
+vessel('Gaiwan',1133,98,.772,[(.032,0),(.062,.072),(.064,.078),(.055,.079),(.03,.085),(.016,.091),(.019,.107),(.005,.109)],'white')
+counter(1210,152,19,71,1.04)
+for yy in [139,165]:
+    disk('Stool seat',1189,yy,.71,6,.07,'rust');disk('Stool column',1189,yy,.045,1.1,.67,'bronze');disk('Stool foot',1189,yy,.015,4.5,.03,'bronze');solid(1189,yy,11,11)
+# Low freestanding back counter sits in front of the glass south partition.
+slab('Bar back counter',1202,200,72,8,0,.89,'wood')
+part('Service top',1202,200,73,9,.89,.035,'honed')
+for j in range(5):disk('Tea canister',1177+j*9,200,.926,1.7,.14+.04*(j%2),'bronze' if j%2 else 'cream')
 # Broad-leaf planting punctuates arrival and the tea corner.
 def palm(x,y,height):
     vessel('Thrown planter',x,y,0,[(.17,0),(.24,.07),(.27,.41),(.25,.45),(.21,.45)],'honed')
@@ -215,13 +390,13 @@ def palm(x,y,height):
                         v=j*3+p;faces.append((v-3,v-2,v+1,v))
             mesh=bpy.data.meshes.new('Lanceolate leaf');mesh.from_pydata(verts,[],faces)
             o=bpy.data.objects.new('Foliage',mesh);sc.collection.objects.link(o);o.location=(*xy(tx,ty),0);mesh.materials.append(mat(['48563a','637849','778952'][i%3]))
-palm(811,159,1.70);palm(1220,190,1.4);palm(72,181,1.7)
-vessel('Yixing pot',1140,110,.772,[(.029,0),(.068,.018),(.080,.056),(.057,.10),(.048,.106),(.053,.113),(.018,.124),(.012,.139),(.002,.142)],'8c4d38')
-bar('Pot spout',1141,110,.826,1144,110,.894,.016,'8c4d38')
+palm(811,159,1.70);palm(156,86,1.5)
+vessel('Yixing pot',1142,98,.772,[(.029,0),(.068,.018),(.080,.056),(.057,.10),(.048,.106),(.053,.113),(.018,.124),(.012,.139),(.002,.142)],'8c4d38')
+bar('Pot spout',1143,98,.826,1146,98,.894,.016,'8c4d38')
 for a in range(12):
     u,v=a*math.pi/12,(a+1)*math.pi/12
-    bar('Pot handle',1138-1.7*math.sin(u),110,.838+.036*math.cos(u),1138-1.7*math.sin(v),110,.838+.036*math.cos(v),.006,'8c4d38')
-vessel('Tea pitcher',1123,110,.772,[(.026,0),(.042,.023),(.039,.081),(.046,.091),(.042,.093),(.029,.024)],'a5b2a2')
+    bar('Pot handle',1140-1.7*math.sin(u),98,.838+.036*math.cos(u),1140-1.7*math.sin(v),98,.838+.036*math.cos(v),.006,'8c4d38')
+vessel('Tea pitcher',1125,98,.772,[(.026,0),(.042,.023),(.039,.081),(.046,.091),(.042,.093),(.029,.024)],'a5b2a2')
 for x,y,h,m in [(921,246,.426,'695e46'),(921.4,246,.452,'ded4be')]:
     part('Catalogue',x,y,6,4.4,h,.022,m,.004)
 vessel('Glazed bud vase',926,241,.429,[(.039,0),(.053,.028),(.049,.105),(.021,.139),(.022,.174),(.017,.175)],'b8c9b6')
@@ -237,20 +412,16 @@ for i in range(5):
                 top=z+.14+.055*((i+row+j)%4)+.038
                 disk('Bottle neck',px,323,top,.55,.032,'bronze')
                 part('Pump',px+.5,323,1.9,.52,top+.029,.012,'bronze',.003)
-part('Bar lining',1242,147,1.4,66,.12,2.62,'wood')
-for yy in [120,132,144,156,168]:disk('Bar glass',1238,yy,1.157,1.19,.098,'a9b2a6')
-for x in [1102,1130,1158]:
-    for j in range(5):part('Blind fold',x,65,28,1.3,2.72+j*.033,.025,'linen',.003)
-    bar('Shade cord',x+10,65,2.48,x+10,65,2.87,.003,'bronze')
-part('Studio backing',1081,96,1.1,66,.05,3.11,'ink')
+# Slim freestanding acoustic screen is part of the equipment, set off the glass.
+for i in range(8):part('Portable acoustic slat',1073,81+i*4,1.0,2.6,.32,1.9,'green')
 for px,py,sz,finish in [(1054,86,.18,'sage'),(1053,94,.26,'rust'),(1057,100,.22,'cream')]:
     disk('Studio sample',px,py,.885,2.1,sz,finish)
 # Suspended discs and restrained coves give the guest suite a consistent ceiling.
-for x,y,r,z in [(917,228,22,2.93),(1134,112,11,2.52),(782,94,8,2.52)]:
+for x,y,r,z in [(917,228,22,2.93),(1136,102,11,2.52),(782,94,8,2.52)]:
     disk('Roof bronze drum',x,y,z,r,.095,'bronze')
     disk('Roof opal lens',x,y,z-.016,r-.65,.019,'warm')
     bar('Roof cable',x,y,z+.08,x,y,3.20,.009,'bronze')
-for x,y,w,d in [(905,311,276,1.3),(1168,266,56,1.5),(658,198,85,1.5),(1199,145,1.6,54),(295,180,1.5,159),(397,180,1.5,159),(499,180,1.5,159)]:
+for x,y,w,d in [(905,311,276,1.3),(1168,266,56,1.5),(657,200,85,1.5),(1210,152,1.6,70),(280,171,1.5,182),(393,171,1.5,182),(493,171,1.5,182)]:
     part('Roof light housing',x,y,w+1,d+1,2.82,.07,'bronze')
     part('Roof light lens',x,y,w,d,2.809,.015,'warm')
     for s in [-.38,.38]:bar('Roof cable',x+s*w,y+s*d,2.89,x+s*w,y+s*d,3.21,.008,'bronze')
@@ -266,6 +437,10 @@ groups={}
 for o in list(sc.objects):
     if o.type!='MESH':continue
     layer='Roof' if o.name.startswith('Roof') else ('Glass' if o.name.startswith('Glazing') else 'Interior')
+    if o.name.startswith('Blind '):
+        # Batch equal initial drops so the same top pivot drives fabric and hem.
+        drop=round((2.97-(o.location.z-o.dimensions.z/2))*100)
+        layer=f'Blind{drop}'
     key=(layer,o.data.materials[0].name);groups.setdefault(key,[]).append(o)
 bpy.ops.object.select_all(action='SELECT');bpy.context.view_layer.objects.active=next(iter(sc.objects))
 bpy.ops.object.convert(target='MESH')
@@ -281,10 +456,12 @@ sky.image=bpy.data.images.load(str(root/'assets/materials/rooftop.hdr'))
 coord=world.nodes.new('ShaderNodeTexCoord');mapping=world.nodes.new('ShaderNodeMapping');mapping.inputs['Rotation'].default_value[2]=-1.5
 world.links.new(coord.outputs['Generated'],mapping.inputs['Vector']);world.links.new(mapping.outputs['Vector'],sky.inputs['Vector'])
 world.links.new(sky.outputs['Color'],world.nodes.get('Background').inputs[0]);world.nodes.get('Background').inputs[1].default_value=.8
-for x,y,pwr,sz in [(925,229,220,3.2),(902,295,180,2.5),(663,206,210,2.8),(1134,110,100,1.4),(1206,142,70,1.2),(1168,266,160,2),(780,93,60,.9),(1012,90,95,1),(310,185,240,3),(510,185,240,3),(134,145,110,2),(135,285,120,2)]:
+for x,y,pwr,sz in [(925,229,220,3.2),(902,295,180,2.5),(657,200,210,2.8),(1136,102,100,1.4),(1210,152,70,1.2),(1168,266,160,2),(780,93,60,.9),(1012,90,95,1),(310,185,240,3),(510,185,240,3),(112,145,110,2),(112,285,120,2)]:
     light('Soft ceiling bounce',(*xy(x,y),3.12),(*xy(x,y),.55),pwr,sz,(1,.84,.67))
 for x in [790,843,902,960,1016]:
     light('Display wash',(*xy(x,296),2.72),(*xy(x,326),1.24),52,1.2,(1,.77,.53))
+for xx,yy,watts in [(axis,mouth+75,135),(axis,end-70,155),(axis,363,95),(655,365,75),(460,365,65),(1000,365,70)]:
+    light('Common area light',(*xy(xx,yy),3.08),(*xy(xx,yy),.4),watts,2,(1,.88,.74))
 # Real diffuse daylight through each exterior window.
 for x in [201,501,786,1095]:
     light('Daylight',(*xy(x,60),2.35),(*xy(x+18,191),.55),470,3.8,(.79,.88,1))
@@ -305,16 +482,26 @@ if '--photos' in args:
     sc.cycles.samples=48;sc.render.resolution_x=1600;sc.render.resolution_y=1000
     photo('03l-lounge',(781,286,1.53),(1028,201,1.28),23)
     sc.cycles.samples=32;sc.render.resolution_x=1440;sc.render.resolution_y=900
-    photo('03l-tea',(1096,186,1.48),(1174,106,1.13),20)
+    photo('03n-reception',(710,288,1.54),(651,198,1.03),23)
+    photo('03n-director',(164,217,1.53),(89,151,1.06),22)
+    photo('03l-tea',(1097,73,1.55),(1180,150,1.12),18)
+if '--service' in args:
+    sc.cycles.samples=32;sc.render.resolution_x=1440;sc.render.resolution_y=900
+    photo('03n-reception',(710,288,1.54),(651,198,1.03),23)
+if '--arrival' in args or '--photos' in args:
+    sc.cycles.samples=28;sc.render.resolution_x=1440;sc.render.resolution_y=900
+    photo('03n-arrival',(axis+2,mouth+84,1.58),(axis,333,1.70),25)
+    photo('03n-director-two',(157,362,1.53),(100,287,1.04),20)
 if '--panoramas' in args:
     sc.cycles.samples=20;sc.cycles.adaptive_threshold=.055
     sc.render.resolution_x=4096;sc.render.resolution_y=2048
-    for name,position,aim in [('lounge',(842,278),(997,204)),('tea',(1108,170),(1170,104))]:
+    for name,position,aim in [('lounge',(842,278),(997,204)),('tea',(1100,150),(1182,137))]:
         camera(sc,(*xy(*position),1.53),(*xy(*aim),1.53))
         sc.camera.data.type='PANO';sc.camera.data.panorama_type='EQUIRECTANGULAR'
         sc.render.filepath=str(root/f'assets/03l-pano-{name}.jpg');bpy.ops.render.render(write_still=True)
-for o in list(sc.objects):
-    if o.type!='MESH':bpy.data.objects.remove(o,do_unlink=True)
-strip_for_glb()
-(assets/'03l-collision.json').write_text(json.dumps([[round(v,4) for v in r] for r in solids],separators=(',',':')))
-bpy.ops.export_scene.gltf(filepath=str(assets/'03l-office.glb'),export_format='GLB',export_yup=True,export_lights=False,export_cameras=False)
+if '--images-only' not in args:
+    for o in list(sc.objects):
+        if o.type!='MESH':bpy.data.objects.remove(o,do_unlink=True)
+    strip_for_glb()
+    (assets/'03l-collision.json').write_text(json.dumps([[round(v,4) for v in r] for r in solids],separators=(',',':')))
+    bpy.ops.export_scene.gltf(filepath=str(assets/'03l-office.glb'),export_format='GLB',export_yup=True,export_lights=False,export_cameras=False)

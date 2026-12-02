@@ -81,7 +81,7 @@ def panel(name,a,b,z,h,t,colour="cream"):
     o.rotation_euler.z=math.atan2(y2-y1,x2-x1)
     return o
 
-def furnish_desk(x,y,w=1.55,depth=.72,direction=1,vanity=False):
+def furnish_desk(x,y,w=1.55,depth=.72,direction=1,vanity=False,chair_offset=.78):
     box("Oak desktop",x,y,.73,w,depth,.06,"oak")
     for dx in (-1,1):
         box("Steel desk leg",x+dx*(w/2-.08),y,.025,.063,depth*.78,.70,"steel")
@@ -97,7 +97,7 @@ def furnish_desk(x,y,w=1.55,depth=.72,direction=1,vanity=False):
         box("Monitor housing",x,y+direction*.20,1.01,.54,.033,.32,"steel")
         box("Monitor",x,y+direction*.18,1.019,.516,.009,.297,"screen")
         box("Keyboard",x,y-direction*.10,.79,.36,.14,.022,"steel")
-    chair(x,y-direction*.78,direction, "blue")
+    chair(x,y-direction*chair_offset,direction, "blue")
 
 def chair(x,y,direction=1,colour="green"):
     box("Upholstered seat",x,y,.43,.51,.48,.11,colour,.05)
