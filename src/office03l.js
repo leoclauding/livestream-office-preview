@@ -1,0 +1,181 @@
+import * as THREE from "three";
+import {GLTFLoader} from "three/addons/loaders/GLTFLoader.js";
+import {OrbitControls} from "three/addons/controls/OrbitControls.js";
+import {WalkControls,isFree} from "./walk-controls.js";
+import {loadSurfaceSet,setSurface,makeCorridorReflection} from "./walk-surfaces.js";
+
+const $=id=>document.getElementById(id);
+const assetRoot=new URL(".",import.meta.url);
+const mobile=matchMedia("(pointer:coarse)").matches;
+const world=(x,y)=>[(x-644)/30,(y-197)/30];
+const locations={
+  reception:["接待大堂",781,286,1028,201],
+  lounge:["沙发等候区",837,274,973,211],
+  exhibit:["产品展示墙",823,263,954,323],
+  tea:["茶室与吧台",1096,186,1170,106],
+  meeting:["会议室",1098,230,1184,274],
+  studio:["直播室",974,117,1058,94],
+  work:["公共办公区",555,277,353,118],
+  owner:["老板办公室一",216,174,111,113],
+  director:["老板办公室二",214,294,104,351],
+  interview:["人事面试室",748,119,797,86],
+  pantry:["茶水间",867,117,878,82],
+  storage:["杂物室",706,119,679,79]
+};
+function groundFurniture(bounds){
+ const feet=bounds.filter(([x,z,X,Z])=>X-x>.3&&Z-z>.3&&X-x<4.2&&Z-z<3);
+ const stamp=document.createElement("canvas");stamp.width=stamp.height=64;
+ const ctx=stamp.getContext("2d"),pixels=ctx.createImageData(64,64);
+ for(let j=0;j<64;j++)for(let i=0;i<64;i++){
+  const edge=Math.max(0,1-Math.max(Math.abs(i-31.5),Math.abs(j-31.5))/31.5);
+  const t=Math.min(1,edge*3.5);pixels.data[(j*64+i)*4+3]=Math.round(255*t*t*(3-2*t));
+ }
+ ctx.putImageData(pixels,0,0);
+ const mat=new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(stamp),transparent:true,opacity:.18,depthWrite:false});
+ const mesh=new THREE.InstancedMesh(new THREE.PlaneGeometry(1,1),mat,feet.length),pose=new THREE.Object3D();
+ pose.rotation.x=-Math.PI/2;
+ feet.forEach(([x,z,X,Z],i)=>{
+  pose.position.set((x+X)/2,.028,(z+Z)/2);pose.scale.set(X-x+.24,Z-z+.24,1);
+  pose.updateMatrix();mesh.setMatrixAt(i,pose.matrix);
+ });mesh.renderOrder=3;return mesh;
+}
+async function data(path){
+ const response=await fetch(new URL(path,assetRoot));if(!response.ok)throw new Error(path);
+ return response.json();
+}
+async function init(){
+ const canvas=$("view"),scene=new THREE.Scene();
+ const renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:"high-performance"});
+ renderer.setPixelRatio(Math.min(devicePixelRatio,mobile?1.35:1.7));
+ renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=.91;
+ renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFShadowMap;
+ renderer.shadowMap.autoUpdate=false;
+ const [model,bounds,{sky,byKey}]=await Promise.all([
+  new GLTFLoader().loadAsync(new URL("03l-office.glb",assetRoot).href),
+  data("03l-collision.json"),data("../design/material-library.json").then(lib=>loadSurfaceSet(lib,assetRoot,renderer,mobile))
+ ]);
+ sky.mapping=THREE.EquirectangularReflectionMapping;scene.environment=sky;
+ scene.environmentIntensity=.72;scene.environmentRotation.y=2.0;
+ scene.background=sky;scene.backgroundRotation.y=2.0;scene.backgroundBlurriness=.012;
+ scene.backgroundIntensity=.9;
+ scene.add(new THREE.HemisphereLight(0xfff5e5,0x97908b,.81));
+ const sun=new THREE.DirectionalLight(0xffebd0,1.28);sun.position.set(-13,17,-15);
+ sun.castShadow=true;Object.assign(sun.shadow.camera,{left:-24,right:24,top:15,bottom:-15,far:80});
+ sun.shadow.camera.updateProjectionMatrix();sun.shadow.mapSize.set(mobile?1024:2048,mobile?1024:2048);
+ sun.shadow.bias=-.00025;sun.shadow.normalBias=.018;scene.add(sun);
+ for(const [px,py,power,color] of [[917,228,26,0xffdfa9],[909,302,28,0xffce91],[658,196,21,0xffe7c4],[1136,112,16,0xffdbab],[1202,146,10,0xffdab3],[1168,266,20,0xffe6c8],[1016,96,12,0xffffff],[398,175,30,0xffedd4]]){
+  const [x,z]=world(px,py),lamp=new THREE.PointLight(color,power,11,2);
+  lamp.position.set(x,2.8,z);scene.add(lamp);
+ }
+ const group=model.scene,roof=[],materials=new Set();
+ group.traverse(mesh=>{
+  if(!mesh.isMesh)return;
+  const mat=mesh.material;
+  if(!materials.has(mat)){
+   if(byKey.has(mat.name))setSurface(mat,byKey.get(mat.name));
+   if(mat.name==="glass"){
+    mat.transparent=true;mat.opacity=.105;mat.depthWrite=false;mat.transmission=0;
+    mat.roughness=.12;mat.color.set("#c6d7dc");mat.side=THREE.DoubleSide;
+   }
+   materials.add(mat);
+  }
+  const ceiling=mesh.name.startsWith("Roof"),glass=mesh.name.startsWith("Glass");
+  if(ceiling)roof.push(mesh);
+  mesh.castShadow=!ceiling&&!glass;mesh.receiveShadow=!glass;
+ });
+ scene.add(group,groundFurniture(bounds));
+ const reflect=renderer.extensions.has("EXT_color_buffer_float")?makeCorridorReflection(mobile):null;
+ if(reflect){
+  reflect.scale.set(10.98/2.26,6.12/14.4,1);
+  const [x,z]=world(908,228);reflect.position.set(x,.004,z);scene.add(reflect);
+ }
+ const eye=new THREE.PerspectiveCamera(63,1,.045,180),bird=new THREE.OrthographicCamera(-1,1,1,-1,.1,150);
+ const orbit=new OrbitControls(bird,canvas);orbit.enablePan=false;orbit.minZoom=.7;orbit.maxZoom=3.8;orbit.maxPolarAngle=Math.PI*.32;
+ const walker=new WalkControls(eye,canvas,{joystick:$("joystick")});
+ const colliders=bounds.map(([minX,minZ,maxX,maxZ])=>({minX,minZ,maxX,maxZ}));
+ // The preview starts inside the lease; keep the walk inside its open main entrance.
+ colliders.push({minX:(622-644)/30,maxX:(692-644)/30,minZ:(331-197)/30,maxZ:(335-197)/30});
+ walker.setModel({colliders,heights:{eye:1.56}});
+ const menu=$("destination");
+ for(const [id,[label]] of Object.entries(locations))menu.add(new Option(label,id));
+ const neutral=new THREE.Color("#d5d1c7");
+ let inside=true,dirty=true,lastLocation="reception";
+ function resetInput(){walker.keys.clear();walker.look=null;walker.stick=null;walker.showStick();}
+ function move(id){
+  const where=locations[id]||locations.reception;
+  const [,px,py,tx,ty]=where;
+  const [x,z]=world(px,py);
+  if(!isFree(x,z,.215,colliders))console.warn("空间起点需要微调",id);
+  walker.teleport([x,z],Math.atan2(px-tx,py-ty));walker.pitch=-.08;walker.apply();
+  lastLocation=id;menu.value=id;$("pano-link").href="./walk.html?panorama="+(id==="tea"?"tea":"lounge");setMode(true);
+ }
+ function setMode(value){
+  inside=value;walker.enabled=value;orbit.enabled=!value;resetInput();dirty=true;
+  roof.forEach(o=>o.visible=value);
+  scene.background=value?sky:neutral;
+  if(reflect)reflect.visible=value;
+  renderer.shadowMap.needsUpdate=true;
+  if(!value){bird.position.set(0,35,16);orbit.target.set(0,0,.3);bird.zoom=1;bird.updateProjectionMatrix();orbit.update();}
+  $("mode").textContent=value?"全层鸟瞰":"返回室内";$("mode").setAttribute("aria-pressed",String(!value));
+  $("location").textContent=value?locations[lastLocation][0]:"全层鸟瞰";
+  $("help").textContent=value?(mobile?"左侧滑动行走　·　右侧滑动转向":"WASD 行走　·　拖动转向"):"拖动旋转　·　缩放查看";
+ }
+ menu.onchange=()=>move(menu.value);
+ $("mode").onclick=()=>setMode(!inside);
+ function resize(){
+  const w=canvas.clientWidth,h=canvas.clientHeight,a=w/h;
+  renderer.setSize(w,h,false);eye.aspect=a;eye.updateProjectionMatrix();
+  const half=Math.max(6.6,21.5/a);bird.left=-half*a;bird.right=half*a;bird.top=half;bird.bottom=-half;bird.updateProjectionMatrix();dirty=true;
+ }
+ resize();window.addEventListener("resize",resize);orbit.addEventListener("change",()=>dirty=true);
+ const id=new URLSearchParams(location.hash.slice(1)).get("room");
+ move(Object.hasOwn(locations,id)?id:({'studio-a':'studio','studio-b':'studio'}[id]||'reception'));
+ if(id==='overview')setMode(false);
+ $("mode").disabled=false;menu.disabled=false;
+ let prev=performance.now(),snapshot="";
+ renderer.setAnimationLoop(now=>{
+  const dt=Math.min(.045,(now-prev)/1000);prev=now;
+  if(document.hidden)return;
+  if(inside){
+   walker.update(dt);
+   const key=[walker.x,walker.z,walker.yaw,walker.pitch].join("/");
+   if(key!==snapshot)dirty=true;snapshot=key;
+  }
+  if(!dirty)return;
+  renderer.render(scene,inside?eye:bird);dirty=false;
+  document.body.dataset.state="ready";
+ });
+}
+async function panorama(id){
+ const view=$("view"),menu=$("destination"),renderer=new THREE.WebGLRenderer({canvas:view,antialias:true});
+ renderer.setPixelRatio(Math.min(devicePixelRatio,1.65));renderer.outputColorSpace=THREE.SRGBColorSpace;
+ const scene=new THREE.Scene(),eye=new THREE.PerspectiveCamera(72,1,.001,30);
+ eye.position.set(.012,0,0);
+ const orbit=new OrbitControls(eye,view);orbit.enablePan=false;orbit.enableZoom=false;orbit.rotateSpeed=-.42;
+ orbit.minPolarAngle=.14;orbit.maxPolarAngle=Math.PI-.14;
+ const sphere=new THREE.SphereGeometry(9,80,48);sphere.scale(-1,1,1);
+ const material=new THREE.MeshBasicMaterial({toneMapped:false});
+ scene.add(new THREE.Mesh(sphere,material));
+ const names={lounge:"大堂全景",tea:"茶室全景"};
+ for(const [key,label] of Object.entries(names))menu.add(new Option(label,key));
+ function render(){renderer.render(scene,eye);}
+ function resize(){renderer.setSize(view.clientWidth,view.clientHeight,false);eye.aspect=view.clientWidth/view.clientHeight;eye.updateProjectionMatrix();render();}
+ let sequence=0;
+ async function load(key){
+  const ticket=++sequence;const map=await new THREE.TextureLoader().loadAsync(new URL("03l-pano-"+key+".jpg",assetRoot).href);
+  if(ticket!==sequence){map.dispose();return;}
+  map.colorSpace=THREE.SRGBColorSpace;material.map?.dispose();material.map=map;material.needsUpdate=true;
+  eye.position.set(.012,0,0);orbit.update();menu.value=key;
+  $("location").textContent=names[key];$("mode").textContent="自由行走";
+  $("mode").onclick=()=>location.assign("./walk.html#room="+(key==="lounge"?"reception":key));
+  $("help").textContent="拖动环看　·　360° 光线追踪全景";
+  $("pano-link").hidden=true;document.body.dataset.state="ready";menu.disabled=false;$("mode").disabled=false;resize();
+ }
+ menu.onchange=()=>load(menu.value).catch(fail);
+ orbit.addEventListener("change",render);window.addEventListener("resize",resize);
+ view.addEventListener("wheel",e=>{eye.fov=THREE.MathUtils.clamp(eye.fov+e.deltaY*.05,38,88);eye.updateProjectionMatrix();render();},{passive:true});
+ await load(id in names?id:"lounge");
+}
+function fail(e){console.error(e);document.body.dataset.state="error";$("status").textContent="当前设备未能打开三维视图";}
+const panoramic=new URLSearchParams(location.search).get("panorama");
+(panoramic?panorama(panoramic):init()).catch(fail);

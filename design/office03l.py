@@ -1,0 +1,320 @@
+"""Build and photograph the 03L lease. Coordinates are the printed 03L plan units."""
+from pathlib import Path
+from tempfile import gettempdir
+import bpy, json, math, sys, random
+from mathutils import Vector, Matrix
+root=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(root/'design'))
+lib={'__file__':str(root/'design/render.py')}
+exec((root/'design/render.py').read_text().split('\nargs=sys.argv')[0],lib)
+from surfaces import strip_for_glb
+box,rod,mat,setup,light,camera=[lib[n] for n in ['box','rod','mat','setup','light','camera']]
+lib['colours'].update({'lobbyMarble':'978c80','barMarble':'323c34'})
+sc=setup('interior')
+rng=random.Random(301)
+def xy(x,y): return (x-644)/30,(197-y)/30
+def part(n,x,y,w,d,z,h,m,bevel=.015):
+    return box(n,*xy(x,y),z,w/30,d/30,h,m,bevel)
+def bar(n,x,y,z,xx,yy,zz,r,m):
+    return rod(n,(*xy(x,y),z),(*xy(xx,yy),zz),r,m,20)
+def disk(n,x,y,z,r,h,m):
+    return bar(n,x,y,z,x,y,z+h,r/30,m)
+solids=[]
+def solid(x,y,w,d):
+    X,Y=xy(x,y)
+    solids.append([X-w/60,-Y-d/60,X+w/60,-Y+d/60])
+def slab(n,x,y,w,d,z,h,m,bevel=.015):
+    solid(x,y,w,d)
+    return part(n,x,y,w,d,z,h,m,bevel)
+def strip(n,x,y,X,Y,z,h,t,m):
+    return part(n,(x+X)/2,(y+Y)/2,abs(x-X)+t,abs(y-Y)+t,z,h,m,.004)
+# A template is bevelled once and instanced for all repeated furniture.
+templates={}
+def furniture(key,x,y,turn,make):
+    if key not in templates:
+        before=set(sc.objects);make()
+        items=list(set(sc.objects)-before)
+        bpy.ops.object.select_all(action='DESELECT')
+        for o in items:o.select_set(True)
+        bpy.context.view_layer.objects.active=items[0]
+        bpy.ops.object.convert(target='MESH')
+        templates[key]=[(o.data,o.matrix_world.copy(),o.name) for o in items]
+        for o in items:bpy.data.objects.remove(o,do_unlink=True)
+    pose=Matrix.Translation((*xy(x,y),0)) @ Matrix.Rotation(math.radians(turn),4,'Z')
+    for mesh,mx,name in templates[key]:
+        o=bpy.data.objects.new(name,mesh);sc.collection.objects.link(o);o.matrix_world=pose@mx
+def seat(x,y,angle=0):
+    furniture('tub',x,y,angle,lambda:lib['conference_chair'](0,0,1))
+    solid(x,y,14,13)
+def table(x,y,w,d,h=.75,top='oak'):
+    slab('Table top',x,y,w,d,h-.052,.052,top,.024)
+    for side in (-1,1):part('Trestle',x+side*w*.32,y,max(2,w*.065),d*.66,.026,h-.08,'wood')
+    part('Stretcher',x,y,w*.68,1.3,.28,.05,'bronze')
+# Slabs follow the actual mirrored footprint.
+for x,y,w,d in [(644,196.5,1200,269),(139,359.5,190,57)]:
+    part('Floor',x,y,w,d,-.14,.14,'lobbyMarble',.003)
+    part('Roof ceiling',x,y,w,d,3.21,.12,'white',.001)
+for x,y,w,d in [(139,142,187,158),(139,305,187,161),(1164,269,156,120),(1164,134,156,141),(1016,97,132,65)]:
+    part('Room floor',x,y,w,d,.001,.012,'oak' if x!=1016 else 'carpet')
+# Each span is drawn only once. Open doors leave the clear width on the plan.
+def wall(x,y,X,Y,style='white'):
+    L=math.hypot(X-x,Y-y); horizontal=y==Y
+    solid((x+X)/2,(y+Y)/2,abs(X-x)+3,abs(Y-y)+3)
+    if style not in ('window','glass'):
+        strip('Partition',x,y,X,Y,0,3.21,3,style)
+        strip('Skirting',x,y,X,Y,.014,.09,3.45,'bronze')
+        return
+    base=.38 if style=='window' else .055
+    strip('Sill',x,y,X,Y,0,base,3,'honed' if style=='window' else 'bronze')
+    strip('Glazing',x,y,X,Y,base,2.91-base,.5,'glass')
+    strip('Header',x,y,X,Y,2.93,.28,3,'white')
+    strip('Frame',x,y,X,Y,2.9,.05,2,'bronze')
+    n=max(1,round(L/38))
+    for i in range(n+1):
+        t=i/n;part('Frame',x+(X-x)*t,y+(Y-y)*t,1.2,1.2,base,2.92-base,'bronze',.002)
+def span(a,b,c,horiz,holes=(),windows=(),finish='white'):
+    cuts=sorted({a,b,*[v for s in (*holes,*windows) for v in s if a<=v<=b]})
+    for u,v in zip(cuts,cuts[1:]):
+        mid=(u+v)/2
+        if any(l<=mid<=r for l,r in holes):continue
+        style='window' if any(l<=mid<=r for l,r in windows) else finish
+        wall(u,c,v,c,style) if horiz else wall(c,u,c,v,style)
+span(44,1244,62,True,windows=[(122,318),(405,599),(691,885),(974,1168)])
+span(62,388,44,False,windows=[(177,371)])
+span(62,331,1244,False,windows=[(177,313)])
+span(234,1244,331,True,holes=[(623,691)])
+span(44,234,388,True);span(331,388,234,False)
+span(62,331,234,False,holes=[(158,188),(273,303)],finish='glass')
+wall(44,223,234,223,'wood')
+for x in [629,731,831,948]:wall(x,62,x,132)
+for a,b,door,material in [(629,731,690,'wood'),(731,831,740,'glass'),(831,948,848,'wood'),(948,1084,963,'wood')]:
+    span(a,b,132,True,holes=[(door,door+26)],finish=material)
+span(62,331,1084,False,holes=[(163,189),(221,247)],finish='glass')
+wall(1084,207,1244,207,'wood')
+for px in [75,361,644,928,1215]:slab('Original pier',px,84,26,30,0,3.21,'honed')
+# Open bronze portals mark room entrances.
+for x,y,side in [(234,173,'v'),(234,288,'v'),(703,132,'h'),(753,132,'h'),(861,132,'h'),(976,132,'h'),(1084,176,'v'),(1084,234,'v')]:
+    for s in [-1,1]:
+        part('Portal jamb',x+(13*s if side=='h' else 0),y+(13*s if side=='v' else 0),1.1,1.1,0,2.42,'bronze')
+    part('Transom',x,y,26 if side=='h' else 2,26 if side=='v' else 2,2.42,.79,'wood')
+# Wide-format stone slab joints are staggered on alternate rows.
+for j in range(7):
+    yy=62+j*40
+    part('Stone joint',644,yy,1199,.045,.001,.001,'80796d',0)
+    for xx in range(70+(j%2)*29,1240,63):
+        part('Stone joint',xx,yy+min(40,331-yy)/2,.045,min(40,331-yy),.001,.001,'80796d',0)
+# Main office, desks face their shared spine; one full-scale workstation per person.
+for cx in [297,398,499]:
+    for row in range(5):
+        y=113+row*36
+        for sign in [-1,1]:
+            x=cx+sign*9
+            furniture('office',x,y,-90 if sign<0 else 90,lambda:lib['furnish_desk'](0,0,1.19,.59))
+            solid(x,y,18,35);solid(cx+sign*30,y,15,15)
+for bx,by,turn in [(127,126,180),(112,345,0)]:
+    furniture('directors',bx,by,turn,lambda:lib['furnish_desk'](0,0,2.08,.84))
+    solid(bx,by,63,25)
+for x in [101,128]:seat(x,313,180)
+seat(126,154,0)
+# Bespoke bench, round table and the two sofas face south and west.
+for x,y,w,turn in [(916,208.5,2.3,180),(985.5,240,1.63,90)]:
+    furniture('sofa'+str(w),x,y,turn,lambda w=w:lib['sofa'](0,0,w,'linen',facing=1))
+    solid(x,y,w*30 if turn==180 else 26,26 if turn==180 else w*30)
+part('Lounge rug',937,230,132,81,.008,.016,'rug')
+lib['round_table'](*xy(922,245),.35,.37,'honed');solid(922,245,20,20)
+# Stone base, floating walnut counter and bronze shadow joints.
+def counter(x,y,w,d,h):
+    slab('Recessed plinth',x,y,w-3,d-3,0,.11,'bronze')
+    part('Stone monolith',x,y,w,d,.11,h-.20,'barMarble',.065)
+    part('Walnut cap',x,y,w+1.4,d+1.4,h-.09,.09,'wood',.035)
+counter(658,200,122,21,1.05);seat(656,178,180)
+part('Reception screen',646,195,14,1.2,1.08,.29,'frame')
+# Product vitrine: a continuous run of five lit walnut bays on the south wall.
+def display(x,y,w,count,high=2.48):
+    slab('Display base',x,y,w,12,0,.38,'wood')
+    part('Display lining',x,y+4.8,w,1.5,.38,high-.38,'honed')
+    for i in range(count+1):part('Cabinet stile',x-w/2+i*w/count,y,1,12,.38,high-.38,'wood')
+    for i in range(count):
+        cx=x+(i+.5-count/2)*w/count
+        for row in range(3):
+            z=.40+.64*row
+            part('Walnut shelf',cx,y,w/count-1,11,z,.035,'wood')
+            part('Shelf light',cx,y-4.3,w/count-2,.4,z-.017,.016,'warm')
+            for j in range(3):
+                px=cx+(j-1)*w/count*.21
+                col=['sage','sand','rust','linen','bronze'][(i+j+row)%5]
+                h=.14+.055*((i+row+j)%4)
+                if (i+j)%2:part('Carton',px,y,4.5,3.8,z+.038,h,col,.007)
+                else:
+                    disk('Ceramic bottle',px,y,z+.038,1.9,h,col)
+                    disk('Bottle cap',px,y,z+.038+h,1.2,.038,'bronze')
+        part('Light pelmet',cx,y,w/count,12,high-.06,.06,'wood')
+        part('Cove',cx,y-4.5,w/count-1,.65,high-.08,.02,'warm')
+display(905,323,280,5)
+lib['shelf'](*xy(690,81),1.85,.38,4,2)
+lib['round_table'](*xy(785,92),.43,.69);seat(760,92,-90);seat(809,92,90)
+counter(875,84,66,16,.89)
+part('Inset sink',865,84,13,8,.893,.012,'steel')
+bar('Tap',865,81,.9,865,81,1.14,.015,'bronze');bar('Spout',865,81,1.14,865,85,1.14,.015,'bronze')
+for i in range(3):part('Pantry overhead',851+i*23,70,22,9,1.48,.64,'wood')
+# Production set: camera faces east towards the desk and blackout wall.
+furniture('camera',991,94,-90,lambda:lib['tripod'](0,0));solid(991,94,17,17)
+table(1055,96,17,47,.88,'honed')
+for i in range(13):part('Acoustic rib',1079,65+i*5,3,3.6,.015,3.16,'green')
+part('Blackout blind',1017,64,88,1,.37,2.64,'blue')
+for yy in [75,115]:
+    bar('Light stand',1015,yy,0,1015,yy,1.87,.022,'steel')
+    part('Softbox',1015,yy,2,13,1.68,.37,'frame');part('Diffuser',1016.1,yy,.3,12,1.70,.33,'white')
+# Boardroom with eight seats, media wall and suspended blade.
+table(1168,266,72,28,.76)
+for xx in [1144,1168,1192]:
+    seat(xx,243,180);seat(xx,289)
+seat(1121,266,-90);seat(1215,266,90)
+part('Screen surround',1168,328,69,1.5,1.02,1.28,'frame')
+part('Display glass',1168,327,66,.5,1.05,1.22,'displayGlass')
+# Chinese host tea service. Guests sit south of the table; bar stools look east.
+table(1134,114,65,23,.74)
+seat(1134,90,180)
+for x in [1112,1134,1156]:seat(x,136)
+part('Tea tray',1134,111,30,8,.744,.027,'wood')
+def vessel(n,x,y,z,profile,finish):
+    verts=[];faces=[];steps=36
+    for r,h in profile:
+        for i in range(steps):
+            a=i*math.tau/steps;verts.append((r*math.cos(a),r*math.sin(a),h))
+    for j in range(len(profile)-1):
+        for i in range(steps):
+            a=j*steps+i;b=j*steps+(i+1)%steps;faces.append((a,b,b+steps,a+steps))
+    m=bpy.data.meshes.new(n);m.from_pydata(verts,[],faces);m.update()
+    obj=bpy.data.objects.new(n,m);sc.collection.objects.link(obj);obj.location=(*xy(x,y),z);m.materials.append(mat(finish))
+    for f in m.polygons:f.use_smooth=True
+for x in [1127,1134,1141]:vessel('Porcelain cup',x,117,.742,[(.021,0),(.034,.04),(.032,.043),(.017,.008)],'white')
+vessel('Gaiwan',1131,110,.772,[(.032,0),(.062,.072),(.064,.078),(.055,.079),(.03,.085),(.016,.091),(.019,.107),(.005,.109)],'white')
+counter(1201.5,146.5,19,55,1.04)
+for yy in [136,161]:
+    disk('Stool seat',1181,yy,.71,6,.07,'rust');disk('Stool column',1181,yy,.045,1.1,.67,'bronze');disk('Stool foot',1181,yy,.015,4.5,.03,'bronze');solid(1181,yy,11,11)
+for i in range(3):
+    part('Bar back shelf',1240,146,6,70,1.1+i*.48,.04,'wood')
+    part('Bar shelf glow',1237.8,146,.4,68,1.08+i*.48,.015,'warm')
+    for j in range(5):disk('Tea canister',1239,124+j*9,1.142+i*.48,1.75,.14+.04*(j%2),'bronze' if j%2 else 'cream')
+# Broad-leaf planting punctuates arrival and the tea corner.
+def palm(x,y,height):
+    vessel('Thrown planter',x,y,0,[(.17,0),(.24,.07),(.27,.41),(.25,.45),(.21,.45)],'honed')
+    for k in range(3):
+        tx=x+(k-1)*2;ty=y+(k%2)*3;top=height*(1-k*.15)
+        bar('Palm stem',x,y,.24,tx,ty,top-.28,.026,'wood')
+        for i in range(24):
+            ang=i*2.399+k;length=.34+rng.random()*.43;wid=.024+rng.random()*.021
+            verts=[];faces=[]
+            for j in range(9):
+                t=j/8;distance=t*length;width=wid*math.sin(math.pi*t)
+                for side in [-1,0,1]:
+                    verts.append((distance*math.cos(ang)-side*width*math.sin(ang),distance*math.sin(ang)+side*width*math.cos(ang),(top-.28)+(.35+.5*(i%4)/3)*t-.66*t*t+(1-abs(side))*width*.45))
+                if j:
+                    for p in [0,1]:
+                        v=j*3+p;faces.append((v-3,v-2,v+1,v))
+            mesh=bpy.data.meshes.new('Lanceolate leaf');mesh.from_pydata(verts,[],faces)
+            o=bpy.data.objects.new('Foliage',mesh);sc.collection.objects.link(o);o.location=(*xy(tx,ty),0);mesh.materials.append(mat(['48563a','637849','778952'][i%3]))
+palm(811,159,1.70);palm(1220,190,1.4);palm(72,181,1.7)
+vessel('Yixing pot',1140,110,.772,[(.029,0),(.068,.018),(.080,.056),(.057,.10),(.048,.106),(.053,.113),(.018,.124),(.012,.139),(.002,.142)],'8c4d38')
+bar('Pot spout',1141,110,.826,1144,110,.894,.016,'8c4d38')
+for a in range(12):
+    u,v=a*math.pi/12,(a+1)*math.pi/12
+    bar('Pot handle',1138-1.7*math.sin(u),110,.838+.036*math.cos(u),1138-1.7*math.sin(v),110,.838+.036*math.cos(v),.006,'8c4d38')
+vessel('Tea pitcher',1123,110,.772,[(.026,0),(.042,.023),(.039,.081),(.046,.091),(.042,.093),(.029,.024)],'a5b2a2')
+for x,y,h,m in [(921,246,.426,'695e46'),(921.4,246,.452,'ded4be')]:
+    part('Catalogue',x,y,6,4.4,h,.022,m,.004)
+vessel('Glazed bud vase',926,241,.429,[(.039,0),(.053,.028),(.049,.105),(.021,.139),(.022,.174),(.017,.175)],'b8c9b6')
+for i in range(5):bar('Flower stem',926,241,.55,925+i*.7,242+(i%2)*1.6,.69+.04*i,.0028,'6f7954')
+for i in range(5):
+    cx=905+(i-2)*56
+    for row in range(3):
+        for j in range(3):
+            px=cx+(j-1)*56*.21;z=.438+.64*row
+            part('Paper label',px,321.06,2.65,.10,z+.037,.065,'dccdb9',.001)
+            part('Label print',px,320.99,1.6,.08,z+.073,.007,'56493d',0)
+            if (i+j)%2==0:
+                top=z+.14+.055*((i+row+j)%4)+.038
+                disk('Bottle neck',px,323,top,.55,.032,'bronze')
+                part('Pump',px+.5,323,1.9,.52,top+.029,.012,'bronze',.003)
+part('Bar lining',1242,147,1.4,66,.12,2.62,'wood')
+for yy in [120,132,144,156,168]:disk('Bar glass',1238,yy,1.157,1.19,.098,'a9b2a6')
+for x in [1102,1130,1158]:
+    for j in range(5):part('Blind fold',x,65,28,1.3,2.72+j*.033,.025,'linen',.003)
+    bar('Shade cord',x+10,65,2.48,x+10,65,2.87,.003,'bronze')
+part('Studio backing',1081,96,1.1,66,.05,3.11,'ink')
+for px,py,sz,finish in [(1054,86,.18,'sage'),(1053,94,.26,'rust'),(1057,100,.22,'cream')]:
+    disk('Studio sample',px,py,.885,2.1,sz,finish)
+# Suspended discs and restrained coves give the guest suite a consistent ceiling.
+for x,y,r,z in [(917,228,22,2.93),(1134,112,11,2.52),(782,94,8,2.52)]:
+    disk('Roof bronze drum',x,y,z,r,.095,'bronze')
+    disk('Roof opal lens',x,y,z-.016,r-.65,.019,'warm')
+    bar('Roof cable',x,y,z+.08,x,y,3.20,.009,'bronze')
+for x,y,w,d in [(905,311,276,1.3),(1168,266,56,1.5),(658,198,85,1.5),(1199,145,1.6,54),(295,180,1.5,159),(397,180,1.5,159),(499,180,1.5,159)]:
+    part('Roof light housing',x,y,w+1,d+1,2.82,.07,'bronze')
+    part('Roof light lens',x,y,w,d,2.809,.015,'warm')
+    for s in [-.38,.38]:bar('Roof cable',x+s*w,y+s*d,2.89,x+s*w,y+s*d,3.21,.008,'bronze')
+for xx in range(120,1230,90):
+    for yy in [151,296]:
+        disk('Roof downlight',xx,yy,3.185,2.1,.022,'bronze');disk('Roof lens',xx,yy,3.179,1.48,.01,'warm')
+# Group static geometry by finish and visibility, preserving the measured UVs.
+glass=mat('glass');bs=glass.node_tree.nodes.get('Principled BSDF')
+bs.inputs['Base Color'].default_value=(.82,.9,.91,1);bs.inputs['Roughness'].default_value=.075
+bs.inputs['Transmission Weight'].default_value=1;bs.inputs['IOR'].default_value=1.46
+bpy.context.view_layer.update()
+groups={}
+for o in list(sc.objects):
+    if o.type!='MESH':continue
+    layer='Roof' if o.name.startswith('Roof') else ('Glass' if o.name.startswith('Glazing') else 'Interior')
+    key=(layer,o.data.materials[0].name);groups.setdefault(key,[]).append(o)
+bpy.ops.object.select_all(action='SELECT');bpy.context.view_layer.objects.active=next(iter(sc.objects))
+bpy.ops.object.convert(target='MESH')
+for (layer,m),objs in groups.items():
+    bpy.ops.object.select_all(action='DESELECT')
+    for o in objs:o.select_set(True)
+    bpy.context.view_layer.objects.active=objs[0]
+    if len(objs)>1:bpy.ops.object.join()
+    objs[0].name=f'{layer}_{m}'
+world=sc.world.node_tree
+sky=world.nodes.new('ShaderNodeTexEnvironment')
+sky.image=bpy.data.images.load(str(root/'assets/materials/rooftop.hdr'))
+coord=world.nodes.new('ShaderNodeTexCoord');mapping=world.nodes.new('ShaderNodeMapping');mapping.inputs['Rotation'].default_value[2]=-1.5
+world.links.new(coord.outputs['Generated'],mapping.inputs['Vector']);world.links.new(mapping.outputs['Vector'],sky.inputs['Vector'])
+world.links.new(sky.outputs['Color'],world.nodes.get('Background').inputs[0]);world.nodes.get('Background').inputs[1].default_value=.8
+for x,y,pwr,sz in [(925,229,220,3.2),(902,295,180,2.5),(663,206,210,2.8),(1134,110,100,1.4),(1206,142,70,1.2),(1168,266,160,2),(780,93,60,.9),(1012,90,95,1),(310,185,240,3),(510,185,240,3),(134,145,110,2),(135,285,120,2)]:
+    light('Soft ceiling bounce',(*xy(x,y),3.12),(*xy(x,y),.55),pwr,sz,(1,.84,.67))
+for x in [790,843,902,960,1016]:
+    light('Display wash',(*xy(x,296),2.72),(*xy(x,326),1.24),52,1.2,(1,.77,.53))
+# Real diffuse daylight through each exterior window.
+for x in [201,501,786,1095]:
+    light('Daylight',(*xy(x,60),2.35),(*xy(x+18,191),.55),470,3.8,(.79,.88,1))
+for obj in sc.objects:
+    if obj.type=='LIGHT':
+        obj.visible_glossy=False;obj.visible_transmission=False
+        if obj.name.startswith('Daylight'):obj.visible_camera=False
+def photo(name,at,target,lens):
+    camera(sc,(*xy(*at[:2]),at[2]),(*xy(*target[:2]),target[2]),lens=lens)
+    sc.render.filepath=str(root/f'assets/{name}.jpg');bpy.ops.render.render(write_still=True)
+args=sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else []
+assets=root/'assets'
+# Save a private build cache for quick material or camera review passes.
+if '--cache' in args:bpy.ops.wm.save_as_mainfile(filepath=str(Path(gettempdir())/'office-03l-render.blend'))
+if '--photos' in args:
+    sc.cycles.samples=32;sc.cycles.adaptive_threshold=.045
+    sc.render.resolution_x=1440;sc.render.resolution_y=900
+    sc.cycles.samples=48;sc.render.resolution_x=1600;sc.render.resolution_y=1000
+    photo('03l-lounge',(781,286,1.53),(1028,201,1.28),23)
+    sc.cycles.samples=32;sc.render.resolution_x=1440;sc.render.resolution_y=900
+    photo('03l-tea',(1096,186,1.48),(1174,106,1.13),20)
+if '--panoramas' in args:
+    sc.cycles.samples=20;sc.cycles.adaptive_threshold=.055
+    sc.render.resolution_x=4096;sc.render.resolution_y=2048
+    for name,position,aim in [('lounge',(842,278),(997,204)),('tea',(1108,170),(1170,104))]:
+        camera(sc,(*xy(*position),1.53),(*xy(*aim),1.53))
+        sc.camera.data.type='PANO';sc.camera.data.panorama_type='EQUIRECTANGULAR'
+        sc.render.filepath=str(root/f'assets/03l-pano-{name}.jpg');bpy.ops.render.render(write_still=True)
+for o in list(sc.objects):
+    if o.type!='MESH':bpy.data.objects.remove(o,do_unlink=True)
+strip_for_glb()
+(assets/'03l-collision.json').write_text(json.dumps([[round(v,4) for v in r] for r in solids],separators=(',',':')))
+bpy.ops.export_scene.gltf(filepath=str(assets/'03l-office.glb'),export_format='GLB',export_yup=True,export_lights=False,export_cameras=False)
