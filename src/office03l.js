@@ -11,11 +11,11 @@ const world=(x,y)=>[(x-644)/30,(y-197)/30];
 const locations={
   arrival:["电梯厅",763,570,763,333],
   corridor:["公司招牌与入口",763,370,713,335],
-  reception:["接待大堂",781,286,1028,201],
+  reception:["接待大堂",667,297,657,138],
   frontdesk:["接待工作台",680,151,644,202],
   lounge:["沙发等候区",837,274,973,211],
   exhibit:["产品展示墙",823,263,954,323],
-  tea:["茶室与吧台",1100,149,1182,137],
+  tea:["茶室与吧台",1099,131,1180,158],
   meeting:["会议室",1098,230,1184,274],
   studio:["直播室",974,117,1058,94],
   work:["公共办公区",557,286,357,126],
@@ -23,7 +23,7 @@ const locations={
   director:["老板办公室二",158,294,88,341],
   interview:["人事面试室",748,119,797,86],
   pantry:["茶水间",894,124,851,95],
-  storage:["杂物室",662,124,620,99]
+  storage:["杂物室",619,113,703,94]
 };
 function groundFurniture(bounds){
  const feet=bounds.filter(([x,z,X,Z])=>X-x>.3&&Z-z>.3&&X-x<4.2&&Z-z<3);
@@ -42,6 +42,36 @@ function groundFurniture(bounds){
   pose.updateMatrix();mesh.setMatrixAt(i,pose.matrix);
  });mesh.renderOrder=3;return mesh;
 }
+// Project the actual glyph faces into a soft light mask against the timber.
+function receptionHalo(face){
+ const bounds=new THREE.Box3().setFromObject(face),size=bounds.getSize(new THREE.Vector3());
+ const pad=.15,width=size.x+2*pad,height=size.y+2*pad;
+ const mask=document.createElement("canvas");
+ const density=320;mask.width=Math.ceil(width*density);mask.height=Math.ceil(height*density);
+ const ctx=mask.getContext("2d"),geometry=face.geometry,index=geometry.index;
+ const position=geometry.attributes.position,points=[];
+ for(let i=0;i<position.count;i++){
+  const v=new THREE.Vector3().fromBufferAttribute(position,i).applyMatrix4(face.matrixWorld);
+  points.push([(v.x-bounds.min.x+pad)*density,(bounds.max.y-v.y+pad)*density]);
+ }
+ ctx.fillStyle="#ffe0ad";ctx.beginPath();
+ for(let i=0;i<(index?.count??position.count);i+=3){
+  const a=points[index?index.getX(i):i],b=points[index?index.getX(i+1):i+1],c=points[index?index.getX(i+2):i+2];
+  if((b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0])>=0)continue;
+  ctx.moveTo(...a);ctx.lineTo(...b);ctx.lineTo(...c);ctx.closePath();
+ }
+ ctx.fill();
+ const glow=document.createElement("canvas");glow.width=mask.width;glow.height=mask.height;
+ const g=glow.getContext("2d");
+ for(const [blur,intensity] of [[12,.9],[5,.8]]){
+  g.filter="blur("+blur+"px)";g.globalAlpha=intensity;g.drawImage(mask,0,0);
+ }
+ const tex=new THREE.CanvasTexture(glow);tex.colorSpace=THREE.SRGBColorSpace;
+ const mat=new THREE.MeshBasicMaterial({map:tex,color:0xffdfad,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,toneMapped:false});
+ const halo=new THREE.Mesh(new THREE.PlaneGeometry(width,height),mat);
+ bounds.getCenter(halo.position);halo.position.z=(133.5-197)/30+.003;
+ return halo;
+}
 async function data(path){
  const response=await fetch(new URL(path,assetRoot));if(!response.ok)throw new Error(path);
  return response.json();
@@ -54,8 +84,8 @@ async function init(){
  renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFShadowMap;
  renderer.shadowMap.autoUpdate=false;
  const [model,bounds,{sky,byKey}]=await Promise.all([
-  new GLTFLoader().loadAsync(new URL("03l-office.glb?v=03n",assetRoot).href),
-  data("03l-collision.json?v=03n"),data("../design/material-library.json").then(lib=>loadSurfaceSet(lib,assetRoot,renderer,mobile))
+  new GLTFLoader().loadAsync(new URL("03l-office.glb?v=03n1",assetRoot).href),
+  data("03l-collision.json?v=03n1"),data("../design/material-library.json").then(lib=>loadSurfaceSet(lib,assetRoot,renderer,mobile))
  ]);
  sky.mapping=THREE.EquirectangularReflectionMapping;scene.environment=sky;
  scene.environmentIntensity=.72;scene.environmentRotation.y=2.0;
@@ -93,6 +123,9 @@ async function init(){
   mesh.castShadow=!ceiling&&!glass;mesh.receiveShadow=!glass;
  });
  scene.add(group,groundFurniture(bounds));
+ group.updateMatrixWorld(true);
+ const signFace=group.getObjectByProperty('name','ReceptionName_dfc7a2');
+ if(signFace)scene.add(receptionHalo(signFace));
  const rollers=[];
  for(const [depth,panels] of blinds){
   const pivot=new THREE.Group();pivot.position.y=2.97;scene.add(pivot);
@@ -190,7 +223,7 @@ async function panorama(id){
  function resize(){renderer.setSize(view.clientWidth,view.clientHeight,false);eye.aspect=view.clientWidth/view.clientHeight;eye.updateProjectionMatrix();render();}
  let sequence=0;
  async function load(key){
-  const ticket=++sequence;const map=await new THREE.TextureLoader().loadAsync(new URL("03l-pano-"+key+".jpg?v=03n",assetRoot).href);
+  const ticket=++sequence;const map=await new THREE.TextureLoader().loadAsync(new URL("03l-pano-"+key+".jpg?v=03n1",assetRoot).href);
   if(ticket!==sequence){map.dispose();return;}
   map.colorSpace=THREE.SRGBColorSpace;material.map?.dispose();material.map=map;material.needsUpdate=true;
   eye.position.set(.012,0,0);orbit.update();menu.value=key;

@@ -1,4 +1,4 @@
-"""Build and photograph the 03N lease. Coordinates are the printed 03N plan units."""
+"""Build and photograph the 03N.1 lease. Coordinates are the printed 03N.1 plan units."""
 from pathlib import Path
 from tempfile import gettempdir
 import bpy, json, math, sys, random
@@ -96,27 +96,34 @@ def span(a,b,c,horiz,holes=(),windows=(),finish='white'):
         style='window' if any(l<=mid<=r for l,r in windows) else finish
         wall(u,c,v,c,style) if horiz else wall(c,u,c,v,style)
 # Split shared glazing at room corners and at structural piers. All external
-# north, west and east faces are glazed, including the short east-facing return.
+# north, west and east office facades are glazed. The common corridor ends at solid walls.
 north_piers=(57,361,644,928,1231)
 for u,v in zip([44,178,598.5,717.5,831,948,1084],[178,598.5,717.5,831,948,1084,1244]):
     span(u,v,62,True,holes=[(x-13,x+13) for x in north_piers],finish='window')
 wall(44,92,44,246,'window');wall(44,246,44,388,'window')
 wall(1244,92,1244,207,'window');wall(1244,207,1244,331,'window')
 span(234,1244,331,True,holes=[(623,691)])
-wall(44,388,234,388);wall(234,331,234,388,'window')
+wall(44,388,234,388);wall(234,331,234,388)
 span(62,388,178,False,holes=[(158,188),(273,303)],finish='glass')
-wall(44,246,178,246,'glass')
-for x in [598.5,717.5,831,948]:wall(x,62,x,132,'wood' if x in (598.5,717.5) else 'glass')
-for a,b,door,material in [(598.5,717.5,645,'wood'),(717.5,831,740,'glass'),(831,948,876.5,'glass'),(948,1084,963,'glass')]:
-    span(a,b,132,True,holes=[(door,door+26)],finish=material)
-span(62,331,1084,False,holes=[(172,198),(221,247)],finish='glass')
-wall(1084,207,1244,207,'glass')
+wall(44,246,178,246)
+span(62,132,598.5,False,holes=[(99,127)],finish='wood')
+wall(598.5,132,717.5,132,'wood')
+wall(717.5,62,717.5,132,'wood')
+for x in (831,948):
+    wall(x,62,x,132)
+for a,b,door in [(717.5,831,740),(831,948,876.5),(948,1084,963)]:
+    span(a,b,132,True,holes=[(door,door+26)],finish='glass')
+# The northern section separates two rooms. The southern section fronts the public lobby.
+wall(1084,62,1084,132)
+span(132,331,1084,False,holes=[(172,198),(221,247)],finish='glass')
+wall(1084,207,1244,207)
 for px in north_piers:slab('Original pier',px,77,26,30,0,3.21,'honed')
-for x,y,side in [(178,173,'v'),(178,288,'v'),(658,132,'h'),(753,132,'h'),(889.5,132,'h'),(976,132,'h'),(1084,185,'v'),(1084,234,'v')]:
+for x,y,side in [(178,173,'v'),(178,288,'v'),(598.5,113,'v'),(753,132,'h'),(889.5,132,'h'),(976,132,'h'),(1084,185,'v'),(1084,234,'v')]:
+    half=14 if x==598.5 else 13
     for k in [-1,1]:
-        part('Portal jamb',x+(13*k if side=='h' else 0),y+(13*k if side=='v' else 0),1.1,1.1,0,2.42,'bronze')
-    strip('Doorhead',x-(13 if side=='h' else 0),y-(13 if side=='v' else 0),x+(13 if side=='h' else 0),y+(13 if side=='v' else 0),2.42,.065,1.5,'bronze')
-    if x==658:part('Solid transom',x,y,26,2,2.485,.725,'wood')
+        part('Portal jamb',x+(half*k if side=='h' else 0),y+(half*k if side=='v' else 0),1.1,1.1,0,2.42,'bronze')
+    strip('Doorhead',x-(half if side=='h' else 0),y-(half if side=='v' else 0),x+(half if side=='h' else 0),y+(half if side=='v' else 0),2.42,.065,1.5,'bronze')
+    if x==598.5:part('Solid transom',x,y,2,28,2.485,.725,'wood')
     else:part('Glazing transom',x,y,26 if side=='h' else .42,26 if side=='v' else .42,2.485,.725,'glass',0)
 # Register the building core to the full-floor drawing, independently of the mirrored lease step.
 arrival=json.loads((root/'design/arrival.json').read_text())
@@ -153,20 +160,28 @@ for yy in (mouth+12,mouth+87,mouth+166,mouth+245):
 for xx in range(275,1244,74):
     disk('Roof corridor downlight',xx,(331+mouth)/2,3.16,2.2,.04,'warm')
 part('Sign lighting inset',axis,332.82,77,.6,1.43,.85,'warm')
-part('Company wayfinding sign',axis,333.3,76,.65,1.45,.81,'253d58',.018)
-# Raised lettering faces the lift hall. The sign and corridor directions share the same registered axis.
-def sign_text(body,x,y,z,size):
+part('Company nameplate',axis,333.3,76,.65,1.45,.81,'253d58',.018)
+# Raised company lettering is centered on the panel facing the lift hall.
+def sign_text(body,x,y,z,size,max_width=2.02,finish='white',depth=.002,name='Company sign lettering'):
     curve=bpy.data.curves.new('Lobby lettering','FONT')
     curve.body=body;curve.align_x='CENTER';curve.align_y='CENTER';curve.size=size
     curve.font=bpy.data.fonts.load('/System/Library/Fonts/Hiragino Sans GB.ttc',check_existing=True)
-    curve.extrude=.002;curve.resolution_u=5
-    ob=bpy.data.objects.new('Company sign lettering',curve);sc.collection.objects.link(ob)
-    ob.location=(*xy(x,y),z);ob.rotation_euler.x=math.pi/2;curve.materials.append(mat('white'))
+    curve.extrude=depth;curve.resolution_u=5
+    ob=bpy.data.objects.new(name,curve);sc.collection.objects.link(ob)
+    ob.location=(*xy(x,y),z);ob.rotation_euler.x=math.pi/2;curve.materials.append(mat(finish))
+    bpy.context.view_layer.update()
+    if ob.dimensions.x>max_width:
+        curve.size*=max_width/ob.dimensions.x
     bpy.ops.object.select_all(action='DESELECT');ob.select_set(True);bpy.context.view_layer.objects.active=ob
     bpy.ops.object.convert(target='MESH')
-sign_text(arrival['sign'],axis+7,334.05,1.87,min(.42,1.72/max(1,len(arrival['sign']))))
-for x,z,X,Z in [(axis-30,1.86,axis-16,1.86),(axis-30,1.86,axis-25,2.01),(axis-30,1.86,axis-25,1.71)]:
-    bar('Entrance arrow',x,334.05,z,X,334.05,Z,.019,'white')
+sign_text(arrival['sign'],axis,334.05,1.87,.55)
+# Back-facing LEDs illuminate the timber through a 35 mm standoff.
+backlight=mat('ffcf89')
+shader=backlight.node_tree.nodes.get('Principled BSDF')
+shader.inputs['Emission Color'].default_value=(1,.66,.32,1)
+shader.inputs['Emission Strength'].default_value=8
+sign_text(arrival['sign'],657,134.6,2.00,.74,2.60,'ffcf89',.004)
+sign_text(arrival['sign'],657,135.25,2.00,.74,2.60,'dfc7a2',.014,'Reception name face')
 # Wide-format stone slab joints are staggered on alternate rows.
 for j in range(7):
     yy=62+j*40
@@ -308,11 +323,10 @@ def display(x,y,w,count,high=2.48):
         part('Light pelmet',cx,y,w/count,12,high-.06,.06,'wood')
         part('Cove',cx,y-4.5,w/count-1,.65,high-.08,.02,'warm')
 display(905,323,280,5)
-# Flank each centered doorway with storage or service runs along the side walls.
-# The front 60 cm by the glazing remains clear, including above counter height.
-for x,turn in [(607,-90),(709,90)]:
-    furniture('side stock rack',x,102,turn,lambda:lib['shelf'](0,0,1.40,.39,4,1.76))
-    solid(x,102,11.7,42)
+# Keep the west rack north of the new side entrance and out of its swing.
+for x,cy,length,turn in [(607,88,16,-90),(709,102,42,90)]:
+    furniture('stock rack '+str(length),x,cy,turn,lambda:lib['shelf'](0,0,length/30,.39,4,1.76))
+    solid(x,cy,11.7,length)
 lib['round_table'](*xy(785,92),.43,.69);seat(760,92,-90);seat(809,92,90)
 for x,face,center,length in [(842,1,102,44),(937,-1,112,32)]:
     slab('Pantry recessed foot',x,center,15,length-2,0,.10,'bronze')
@@ -368,11 +382,25 @@ vessel('Gaiwan',1133,98,.772,[(.032,0),(.062,.072),(.064,.078),(.055,.079),(.03,
 counter(1210,152,19,71,1.04)
 for yy in [139,165]:
     disk('Stool seat',1189,yy,.71,6,.07,'rust');disk('Stool column',1189,yy,.045,1.1,.67,'bronze');disk('Stool foot',1189,yy,.015,4.5,.03,'bronze');solid(1189,yy,11,11)
-# Low freestanding back counter sits in front of the glass south partition.
-slab('Bar back counter',1202,200,72,8,0,.89,'wood')
-part('Service top',1202,200,73,9,.89,.035,'honed')
-for j in range(5):disk('Tea canister',1177+j*9,200,.926,1.7,.14+.04*(j%2),'bronze' if j%2 else 'cream')
-# Broad-leaf planting punctuates arrival and the tea corner.
+# Full-height collection cabinet, offset from the bar end so both faces are accessible.
+wx,wy=1162,198.6
+solid(wx,wy,68,13)
+part('Wine cabinet back',wx,204.5,68,1.2,.05,2.15,'wood')
+for x in (wx-33.3,wx,wx+33.3):
+    part('Wine cabinet stile',x,wy,1.4,13,.05,2.15,'wood')
+for z in (.06,.55,1.01,1.48,2.16):
+    part('Wine shelf',wx,wy,68,13,z,.04,'oak')
+for x in (wx-16.5,wx+16.5):
+    part('Wine cabinet base door',x,192.1,32.2,.6,.12,.39,'wood')
+    part('Cabinet pull',x,191.7,5,.35,.43,.018,'bronze')
+for z in (.59,1.05,1.52):
+    for j in range(6):
+        bx=wx-26+10.4*j
+        vessel('Wine bottle',bx,198,z,[(.038,0),(.042,.015),(.042,.19),(.025,.216),(.014,.233),(.014,.296),(.016,.297),(.016,.312),(.001,.314)],'334737' if j%2 else '493735')
+        disk('Bottle label',bx,198,z+.055,1.29,.088,'cream' if j%3 else 'sand')
+        disk('Wine capsule',bx,198,z+.276,.50,.036,'rust' if j%2 else 'bronze')
+for z in (1.465,2.148):
+    part('Cabinet light',wx,193.5,64,.5,z,.009,'warm')
 def palm(x,y,height):
     vessel('Thrown planter',x,y,0,[(.17,0),(.24,.07),(.27,.41),(.25,.45),(.21,.45)],'honed')
     for k in range(3):
@@ -390,7 +418,8 @@ def palm(x,y,height):
                         v=j*3+p;faces.append((v-3,v-2,v+1,v))
             mesh=bpy.data.meshes.new('Lanceolate leaf');mesh.from_pydata(verts,[],faces)
             o=bpy.data.objects.new('Foliage',mesh);sc.collection.objects.link(o);o.location=(*xy(tx,ty),0);mesh.materials.append(mat(['48563a','637849','778952'][i%3]))
-palm(811,159,1.70);palm(156,86,1.5)
+palm(726.3,200,1.70);solid(726.3,200,16.2,16.2)
+palm(156,86,1.5)
 vessel('Yixing pot',1142,98,.772,[(.029,0),(.068,.018),(.080,.056),(.057,.10),(.048,.106),(.053,.113),(.018,.124),(.012,.139),(.002,.142)],'8c4d38')
 bar('Pot spout',1143,98,.826,1146,98,.894,.016,'8c4d38')
 for a in range(12):
@@ -437,6 +466,7 @@ groups={}
 for o in list(sc.objects):
     if o.type!='MESH':continue
     layer='Roof' if o.name.startswith('Roof') else ('Glass' if o.name.startswith('Glazing') else 'Interior')
+    if o.name.startswith('Reception name face'):layer='ReceptionName'
     if o.name.startswith('Blind '):
         # Batch equal initial drops so the same top pivot drives fabric and hem.
         drop=round((2.97-(o.location.z-o.dimensions.z/2))*100)
@@ -482,12 +512,12 @@ if '--photos' in args:
     sc.cycles.samples=48;sc.render.resolution_x=1600;sc.render.resolution_y=1000
     photo('03l-lounge',(781,286,1.53),(1028,201,1.28),23)
     sc.cycles.samples=32;sc.render.resolution_x=1440;sc.render.resolution_y=900
-    photo('03n-reception',(710,288,1.54),(651,198,1.03),23)
+    photo('03n-reception',(707,313,1.56),(665,194,1.06),20)
     photo('03n-director',(164,217,1.53),(89,151,1.06),22)
     photo('03l-tea',(1097,73,1.55),(1180,150,1.12),18)
 if '--service' in args:
     sc.cycles.samples=32;sc.render.resolution_x=1440;sc.render.resolution_y=900
-    photo('03n-reception',(710,288,1.54),(651,198,1.03),23)
+    photo('03n-reception',(707,313,1.56),(665,194,1.06),20)
 if '--arrival' in args or '--photos' in args:
     sc.cycles.samples=28;sc.render.resolution_x=1440;sc.render.resolution_y=900
     photo('03n-arrival',(axis+2,mouth+84,1.58),(axis,333,1.70),25)

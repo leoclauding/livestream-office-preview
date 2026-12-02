@@ -1,5 +1,5 @@
 {
   "registration": {"sourceNorthWest":[68,39],"sourceNorthEast":[852,39],"sourceOfficeSouth":214,"modelNorthWest":[44,62],"modelNorthEast":[1244,62],"modelOfficeSouth":331},
   "core": {"westFace":506,"eastFace":569,"northEnd":251,"southEnd":468,"westShaftBack":455,"eastShaftBack":622,"carBays":[[267,317],[322,372],[377,427]]},
-  "sign": "公司入口"
+  "sign": "超核 Chaohe"
 }
