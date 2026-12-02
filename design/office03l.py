@@ -1,4 +1,4 @@
-"""Build and photograph the 03N.1 lease. Coordinates are the printed 03N.1 plan units."""
+"""Build and photograph the 03N.2 lease. Coordinates are the printed 03N.2 plan units."""
 from pathlib import Path
 from tempfile import gettempdir
 import bpy, json, math, sys, random
@@ -103,6 +103,31 @@ for u,v in zip([44,178,598.5,717.5,831,948,1084],[178,598.5,717.5,831,948,1084,1
 wall(44,92,44,246,'window');wall(44,246,44,388,'window')
 wall(1244,92,1244,207,'window');wall(1244,207,1244,331,'window')
 span(234,1244,331,True,holes=[(623,691)])
+# The door hardware and clear glazing are batched by leaf for the interactive hinges.
+entry_hinges={'EntryLeft':625.9,'EntryRight':688.1}
+for x in (625.15,688.85):
+    slab('Entrance jamb',x,331,1.3,2.4,0,3.21,'bronze')
+part('Entrance head',657,331,64.7,2.4,2.405,.052,'bronze')
+part('Glazing entrance transom',657,331,62.6,.45,2.457,.70,'glass')
+part('Entrance transom cap',657,331,64.7,2.4,3.157,.053,'bronze')
+for name,hinge in entry_hinges.items():
+    direction=1 if hinge<657 else -1
+    width=abs(657-hinge)-.16
+    cx=hinge+direction*width/2
+    part(name+' pane',cx,331,width,.40,.026,2.36,'glass',.002)
+    for edge in (hinge+direction*.4,hinge+direction*(width-.4)):
+        part(name+' edge',edge,331,.8,.78,.026,2.36,'bronze',.004)
+    for z in (.026,2.349):
+        part(name+' rail',cx,331,width,.8,z,.037,'bronze',.003)
+    # Paired satin bands make the closed glass legible from either side.
+    for z,h in ((1.28,.023),(1.33,.009)):
+        part(name+' glass marking',cx,331,width-.9,.43,z,h,'c9c9b9',.001)
+    handle_x=hinge+direction*(width-3.4)
+    for side in (-1,1):
+        handle_y=331+side*2.45
+        bar(name+' pull',handle_x,handle_y,.83,handle_x,handle_y,1.43,.014,'bronze')
+        for z in (.89,1.37):
+            bar(name+' mount',handle_x,331,z,handle_x,handle_y,z,.011,'bronze')
 wall(44,388,234,388);wall(234,331,234,388)
 span(62,388,178,False,holes=[(158,188),(273,303)],finish='glass')
 wall(44,246,178,246)
@@ -159,8 +184,7 @@ for yy in (mouth+12,mouth+87,mouth+166,mouth+245):
     part('Roof hall light',axis,yy,east-west-10,1.5,3.16,.04,'warm')
 for xx in range(275,1244,74):
     disk('Roof corridor downlight',xx,(331+mouth)/2,3.16,2.2,.04,'warm')
-part('Sign lighting inset',axis,332.82,77,.6,1.43,.85,'warm')
-part('Company nameplate',axis,333.3,76,.65,1.45,.81,'253d58',.018)
+part('Corridor sign timber facing',axis,332.8,103,.6,.10,3.10,'wood',.007)
 # Raised company lettering is centered on the panel facing the lift hall.
 def sign_text(body,x,y,z,size,max_width=2.02,finish='white',depth=.002,name='Company sign lettering'):
     curve=bpy.data.curves.new('Lobby lettering','FONT')
@@ -174,14 +198,14 @@ def sign_text(body,x,y,z,size,max_width=2.02,finish='white',depth=.002,name='Com
         curve.size*=max_width/ob.dimensions.x
     bpy.ops.object.select_all(action='DESELECT');ob.select_set(True);bpy.context.view_layer.objects.active=ob
     bpy.ops.object.convert(target='MESH')
-sign_text(arrival['sign'],axis,334.05,1.87,.55)
 # Back-facing LEDs illuminate the timber through a 35 mm standoff.
 backlight=mat('ffcf89')
 shader=backlight.node_tree.nodes.get('Principled BSDF')
 shader.inputs['Emission Color'].default_value=(1,.66,.32,1)
 shader.inputs['Emission Strength'].default_value=8
-sign_text(arrival['sign'],657,134.6,2.00,.74,2.60,'ffcf89',.004)
-sign_text(arrival['sign'],657,135.25,2.00,.74,2.60,'dfc7a2',.014,'Reception name face')
+for label,x,surface_y in [('Reception',657,133.5),('Corridor',axis,333.1)]:
+    sign_text(arrival['sign'],x,surface_y+1.1,2.00,.74,2.60,'ffcf89',.004)
+    sign_text(arrival['sign'],x,surface_y+1.75,2.00,.74,2.60,'dfc7a2',.014,label+' name face')
 # Wide-format stone slab joints are staggered on alternate rows.
 for j in range(7):
     yy=62+j*40
@@ -466,7 +490,8 @@ groups={}
 for o in list(sc.objects):
     if o.type!='MESH':continue
     layer='Roof' if o.name.startswith('Roof') else ('Glass' if o.name.startswith('Glazing') else 'Interior')
-    if o.name.startswith('Reception name face'):layer='ReceptionName'
+    if o.name.startswith(('EntryLeft ','EntryRight ')):layer=o.name.split(' ',1)[0]
+    if o.name.startswith(('Reception name face','Corridor name face')):layer=o.name.split(' ',1)[0]+'Name'
     if o.name.startswith('Blind '):
         # Batch equal initial drops so the same top pivot drives fabric and hem.
         drop=round((2.97-(o.location.z-o.dimensions.z/2))*100)
@@ -515,12 +540,16 @@ if '--photos' in args:
     photo('03n-reception',(707,313,1.56),(665,194,1.06),20)
     photo('03n-director',(164,217,1.53),(89,151,1.06),22)
     photo('03l-tea',(1097,73,1.55),(1180,150,1.12),18)
+if '--entrance' in args or '--photos' in args:
+    sc.cycles.samples=32;sc.render.resolution_x=1440;sc.render.resolution_y=900
+    photo('03n-entrance',(699,379,1.50),(656,331,1.37),18)
 if '--service' in args:
     sc.cycles.samples=32;sc.render.resolution_x=1440;sc.render.resolution_y=900
     photo('03n-reception',(707,313,1.56),(665,194,1.06),20)
-if '--arrival' in args or '--photos' in args:
+if '--arrival' in args or '--photos' in args or '--entrance' in args:
     sc.cycles.samples=28;sc.render.resolution_x=1440;sc.render.resolution_y=900
     photo('03n-arrival',(axis+2,mouth+84,1.58),(axis,333,1.70),25)
+if '--arrival' in args or '--photos' in args:
     photo('03n-director-two',(157,362,1.53),(100,287,1.04),20)
 if '--panoramas' in args:
     sc.cycles.samples=20;sc.cycles.adaptive_threshold=.055
@@ -532,6 +561,14 @@ if '--panoramas' in args:
 if '--images-only' not in args:
     for o in list(sc.objects):
         if o.type!='MESH':bpy.data.objects.remove(o,do_unlink=True)
+    for name,x in entry_hinges.items():
+        hinge=bpy.data.objects.new(name,None)
+        sc.collection.objects.link(hinge)
+        hinge.location=(*xy(x,331),0)
+        bpy.context.view_layer.update()
+        for leaf_part in [o for o in sc.objects if o.name.startswith(name+'_')]:
+            leaf_part.parent=hinge
+            leaf_part.matrix_parent_inverse=hinge.matrix_world.inverted()
     strip_for_glb()
     (assets/'03l-collision.json').write_text(json.dumps([[round(v,4) for v in r] for r in solids],separators=(',',':')))
     bpy.ops.export_scene.gltf(filepath=str(assets/'03l-office.glb'),export_format='GLB',export_yup=True,export_lights=False,export_cameras=False)

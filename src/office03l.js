@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import {GLTFLoader} from "three/addons/loaders/GLTFLoader.js";
 import {OrbitControls} from "three/addons/controls/OrbitControls.js";
+import {entranceDoors} from "./entrance-doors.js";
 import {WalkControls,isFree} from "./walk-controls.js";
 import {loadSurfaceSet,setSurface,makeCorridorReflection} from "./walk-surfaces.js";
 
@@ -11,6 +12,7 @@ const world=(x,y)=>[(x-644)/30,(y-197)/30];
 const locations={
   arrival:["电梯厅",763,570,763,333],
   corridor:["公司招牌与入口",763,370,713,335],
+  entrance:["玻璃主入口",706,379,656,331],
   reception:["接待大堂",667,297,657,138],
   frontdesk:["接待工作台",680,151,644,202],
   lounge:["沙发等候区",837,274,973,211],
@@ -43,7 +45,7 @@ function groundFurniture(bounds){
  });mesh.renderOrder=3;return mesh;
 }
 // Project the actual glyph faces into a soft light mask against the timber.
-function receptionHalo(face){
+function signHalo(face){
  const bounds=new THREE.Box3().setFromObject(face),size=bounds.getSize(new THREE.Vector3());
  const pad=.15,width=size.x+2*pad,height=size.y+2*pad;
  const mask=document.createElement("canvas");
@@ -69,7 +71,8 @@ function receptionHalo(face){
  const tex=new THREE.CanvasTexture(glow);tex.colorSpace=THREE.SRGBColorSpace;
  const mat=new THREE.MeshBasicMaterial({map:tex,color:0xffdfad,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,toneMapped:false});
  const halo=new THREE.Mesh(new THREE.PlaneGeometry(width,height),mat);
- bounds.getCenter(halo.position);halo.position.z=(133.5-197)/30+.003;
+ // Both faces are mounted on the same 1.75-plan-unit standoff.
+ bounds.getCenter(halo.position);halo.position.z+=.003-1.75/30;
  return halo;
 }
 async function data(path){
@@ -84,8 +87,8 @@ async function init(){
  renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFShadowMap;
  renderer.shadowMap.autoUpdate=false;
  const [model,bounds,{sky,byKey}]=await Promise.all([
-  new GLTFLoader().loadAsync(new URL("03l-office.glb?v=03n1",assetRoot).href),
-  data("03l-collision.json?v=03n1"),data("../design/material-library.json").then(lib=>loadSurfaceSet(lib,assetRoot,renderer,mobile))
+  new GLTFLoader().loadAsync(new URL("03l-office.glb?v=03n2",assetRoot).href),
+  data("03l-collision.json?v=03n2"),data("../design/material-library.json").then(lib=>loadSurfaceSet(lib,assetRoot,renderer,mobile))
  ]);
  sky.mapping=THREE.EquirectangularReflectionMapping;scene.environment=sky;
  scene.environmentIntensity=.72;scene.environmentRotation.y=2.0;
@@ -112,7 +115,7 @@ async function init(){
    }
    materials.add(mat);
   }
-  const ceiling=mesh.name.startsWith("Roof"),glass=mesh.name.startsWith("Glass");
+  const ceiling=mesh.name.startsWith("Roof"),glass=mat.name==="glass";
   if(ceiling)roof.push(mesh);
   const drop=/^Blind(\d+)/.exec(mesh.name);
   if(drop){
@@ -124,8 +127,10 @@ async function init(){
  });
  scene.add(group,groundFurniture(bounds));
  group.updateMatrixWorld(true);
- const signFace=group.getObjectByProperty('name','ReceptionName_dfc7a2');
- if(signFace)scene.add(receptionHalo(signFace));
+ for(const label of ['Reception','Corridor']){
+  const face=group.getObjectByName(label+'Name_dfc7a2');
+  if(face)scene.add(signHalo(face));
+ }
  const rollers=[];
  for(const [depth,panels] of blinds){
   const pivot=new THREE.Group();pivot.position.y=2.97;scene.add(pivot);
@@ -156,6 +161,7 @@ async function init(){
  const orbit=new OrbitControls(bird,canvas);orbit.enablePan=false;orbit.minZoom=.7;orbit.maxZoom=3.8;orbit.maxPolarAngle=Math.PI*.32;
  const walker=new WalkControls(eye,canvas,{joystick:$("joystick")});
  const colliders=bounds.map(([minX,minZ,maxX,maxZ])=>({minX,minZ,maxX,maxZ}));
+ const updateDoors=entranceDoors(group,colliders);
  walker.setModel({colliders,heights:{eye:1.56}});
  const menu=$("destination");
  for(const [id,[label]] of Object.entries(locations))menu.add(new Option(label,id));
@@ -198,6 +204,7 @@ async function init(){
   const dt=Math.min(.045,(now-prev)/1000);prev=now;
   if(document.hidden)return;
   if(inside){
+   if(updateDoors(walker,dt)){dirty=true;renderer.shadowMap.needsUpdate=true;}
    walker.update(dt);
    const key=[walker.x,walker.z,walker.yaw,walker.pitch].join("/");
    if(key!==snapshot)dirty=true;snapshot=key;
@@ -223,7 +230,7 @@ async function panorama(id){
  function resize(){renderer.setSize(view.clientWidth,view.clientHeight,false);eye.aspect=view.clientWidth/view.clientHeight;eye.updateProjectionMatrix();render();}
  let sequence=0;
  async function load(key){
-  const ticket=++sequence;const map=await new THREE.TextureLoader().loadAsync(new URL("03l-pano-"+key+".jpg?v=03n1",assetRoot).href);
+  const ticket=++sequence;const map=await new THREE.TextureLoader().loadAsync(new URL("03l-pano-"+key+".jpg?v=03n2",assetRoot).href);
   if(ticket!==sequence){map.dispose();return;}
   map.colorSpace=THREE.SRGBColorSpace;material.map?.dispose();material.map=map;material.needsUpdate=true;
   eye.position.set(.012,0,0);orbit.update();menu.value=key;
