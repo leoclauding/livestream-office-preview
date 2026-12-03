@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import {GLTFLoader} from "three/addons/loaders/GLTFLoader.js";
 import {OrbitControls} from "three/addons/controls/OrbitControls.js";
-import {entranceDoors} from "./entrance-doors.js";
+import {entranceDoors,storageDoor} from "./entrance-doors.js";
 import {WalkControls,isFree} from "./walk-controls.js";
 import {loadSurfaceSet,setSurface,makeCorridorReflection} from "./walk-surfaces.js";
 
@@ -27,6 +27,31 @@ const locations={
   pantry:["茶水间",894,124,851,95],
   storage:["杂物室",619,113,703,94]
 };
+const scheme=new URLSearchParams(location.search).get("layout");
+const straight=scheme==="straight", original=scheme==="03n1";
+const prefix=straight?"03n-straight":original?"03n1":"03l";
+if(straight){
+ Object.assign(locations,{
+  corridor:["电梯厅正门",763,385,763,138],
+  entrance:["玻璃主入口",763,384,763,180],
+  reception:["接待大堂",763,287,763,150],
+  frontdesk:["接待工作台",786,151,752,202],
+  westlounge:["西侧沙发区",666,279,612,211],
+  interview:["03 人事面试室",848,118,884,88],
+  pantry:["01 茶水间",606,122,580,91],
+  storage:["02 杂物室",736,113,809,90],
+  staff:["杂物室隐形门",669,119,702,111]
+ });
+}
+if(original)delete locations.entrance;
+if(straight||original){
+ const label=straight?"直入方案":"03N.1 原案";
+ document.title=label+" · 办公室三维漫游";
+ $("status").textContent="正在打开"+label;
+ $("view").setAttribute("aria-label",label+"三维漫游");
+ $("pano-link").textContent=straight?"看原案":"看直入方案";
+ $("pano-link").href="./walk.html?layout="+(straight?"03n1":"straight")+"#room=arrival";
+}
 function groundFurniture(bounds){
  const feet=bounds.filter(([x,z,X,Z])=>X-x>.3&&Z-z>.3&&X-x<4.2&&Z-z<3);
  const stamp=document.createElement("canvas");stamp.width=stamp.height=64;
@@ -87,8 +112,8 @@ async function init(){
  renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFShadowMap;
  renderer.shadowMap.autoUpdate=false;
  const [model,bounds,{sky,byKey}]=await Promise.all([
-  new GLTFLoader().loadAsync(new URL("03l-office.glb?v=03n2",assetRoot).href),
-  data("03l-collision.json?v=03n2"),data("../design/material-library.json").then(lib=>loadSurfaceSet(lib,assetRoot,renderer,mobile))
+  new GLTFLoader().loadAsync(new URL(prefix+"-office.glb?v=03n3",assetRoot).href),
+  data(prefix+"-collision.json?v=03n3"),data("../design/material-library.json").then(lib=>loadSurfaceSet(lib,assetRoot,renderer,mobile))
  ]);
  sky.mapping=THREE.EquirectangularReflectionMapping;scene.environment=sky;
  scene.environmentIntensity=.72;scene.environmentRotation.y=2.0;
@@ -99,7 +124,7 @@ async function init(){
  sun.castShadow=true;Object.assign(sun.shadow.camera,{left:-24,right:24,top:15,bottom:-15,far:80});
  sun.shadow.camera.updateProjectionMatrix();sun.shadow.mapSize.set(mobile?1024:2048,mobile?1024:2048);
  sun.shadow.bias=-.00025;sun.shadow.normalBias=.018;scene.add(sun);
- for(const [px,py,power,color] of [[763,470,24,0xffe0b8],[763,603,24,0xffe3bb],[763,364,19,0xffe6bf],[657,362,18,0xffdeb6],[917,228,26,0xffdfa9],[909,302,28,0xffce91],[658,196,21,0xffe7c4],[1136,112,16,0xffdbab],[1210,152,10,0xffdab3],[1168,266,20,0xffe6c8],[1016,96,12,0xffffff],[398,175,30,0xffedd4]]){
+ for(const [px,py,power,color] of [[763,470,24,0xffe0b8],[763,603,24,0xffe3bb],[763,364,19,0xffe6bf],[straight?763:657,362,18,0xffdeb6],[917,228,26,0xffdfa9],[909,302,28,0xffce91],[straight?763:658,196,21,0xffe7c4],[1136,112,16,0xffdbab],[1210,152,10,0xffdab3],[1168,266,20,0xffe6c8],[1016,96,12,0xffffff],[398,175,30,0xffedd4]]){
   const [x,z]=world(px,py),lamp=new THREE.PointLight(color,power,11,2);
   lamp.position.set(x,2.8,z);scene.add(lamp);
  }
@@ -161,7 +186,13 @@ async function init(){
  const orbit=new OrbitControls(bird,canvas);orbit.enablePan=false;orbit.minZoom=.7;orbit.maxZoom=3.8;orbit.maxPolarAngle=Math.PI*.32;
  const walker=new WalkControls(eye,canvas,{joystick:$("joystick")});
  const colliders=bounds.map(([minX,minZ,maxX,maxZ])=>({minX,minZ,maxX,maxZ}));
- const updateDoors=entranceDoors(group,colliders);
+ const updateDoors=original?null:entranceDoors(group,colliders);
+ let updateStorage=null;
+ if(straight){
+  const panel=group.getObjectByName("StockPocket_wood");
+  const {min,max}=new THREE.Box3().setFromObject(panel);
+  updateStorage=storageDoor(panel,{minX:min.x,maxX:max.x,minZ:min.z,maxZ:max.z},colliders);
+ }
  walker.setModel({colliders,heights:{eye:1.56}});
  const menu=$("destination");
  for(const [id,[label]] of Object.entries(locations))menu.add(new Option(label,id));
@@ -174,7 +205,7 @@ async function init(){
   const [x,z]=world(px,py);
   if(!isFree(x,z,.215,colliders))console.warn("空间起点需要微调",id);
   walker.teleport([x,z],Math.atan2(px-tx,py-ty));walker.pitch=-.08;walker.apply();
-  lastLocation=id;menu.value=id;$("pano-link").href="./walk.html?panorama="+(id==="tea"?"tea":"lounge");setMode(true);
+  lastLocation=id;menu.value=id;if(!straight&&!original)$("pano-link").href="./walk.html?panorama="+(id==="tea"?"tea":"lounge");setMode(true);
  }
  function setMode(value){
   inside=value;walker.enabled=value;orbit.enabled=!value;resetInput();dirty=true;
@@ -204,7 +235,8 @@ async function init(){
   const dt=Math.min(.045,(now-prev)/1000);prev=now;
   if(document.hidden)return;
   if(inside){
-   if(updateDoors(walker,dt)){dirty=true;renderer.shadowMap.needsUpdate=true;}
+   const entryMoved=updateDoors?.(walker,dt),storageMoved=updateStorage?.(walker,dt);
+   if(entryMoved||storageMoved){dirty=true;renderer.shadowMap.needsUpdate=true;}
    walker.update(dt);
    const key=[walker.x,walker.z,walker.yaw,walker.pitch].join("/");
    if(key!==snapshot)dirty=true;snapshot=key;
@@ -246,4 +278,4 @@ async function panorama(id){
 }
 function fail(e){console.error(e);document.body.dataset.state="error";$("status").textContent="当前设备未能打开三维视图";}
 const panoramic=new URLSearchParams(location.search).get("panorama");
-(panoramic?panorama(panoramic):init()).catch(fail);
+(panoramic&&!straight&&!original?panorama(panoramic):init()).catch(fail);

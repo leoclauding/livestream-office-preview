@@ -41,3 +41,26 @@ export function entranceDoors(model, colliders) {
     return true;
   };
 }
+
+// Flush side panel in the storage wall. Its tracked bounds move with it into the pocket.
+export function storageDoor(panel, closed, colliders) {
+  const box = {...closed};
+  colliders.push(box);
+  const travel = closed.maxZ - closed.minZ;
+  const start = panel.position.z;
+  let offset = 0;
+  let open = false;
+  return (walker, dt) => {
+    const dx = walker.x - (closed.minX + closed.maxX) / 2;
+    const dz = walker.z - (closed.minZ + closed.maxZ) / 2;
+    open = Math.hypot(dx, dz) < (open ? 1.45 : 1.05);
+    const target = open ? travel : 0;
+    const next = offset + Math.sign(target - offset) * Math.min(Math.abs(target - offset), dt * 1.35);
+    if (next === offset) return false;
+    offset = next;
+    panel.position.z = start - offset;
+    box.minZ = closed.minZ - offset;
+    box.maxZ = closed.maxZ - offset;
+    return true;
+  };
+}
