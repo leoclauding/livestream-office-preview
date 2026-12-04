@@ -30,22 +30,23 @@ const locations={
 const scheme=new URLSearchParams(location.search).get("layout");
 const straight=scheme==="straight", original=scheme==="03n1";
 const prefix=straight?"03n-straight":original?"03n1":"03l";
+const roomSizes={owner:"4.5 × 6.6",director:"4.5 × 4.3",storage:"4.1 × 2.3",interview:"4.1 × 2.3",studio:"4.5 × 2.3",tea:"5.3 × 4.8",meeting:"5.3 × 4.1"};
 if(straight){
+ delete locations.pantry;
  Object.assign(locations,{
   corridor:["电梯厅正门",763,385,763,138],
   entrance:["玻璃主入口",763,384,763,180],
   reception:["接待大堂",763,287,763,150],
   frontdesk:["接待工作台",786,151,752,202],
-  westlounge:["西侧沙发区",666,279,612,211],
+  row4:["第四排工作台",660,293,583,138],
   interview:["03 人事面试室",848,118,884,88],
-  pantry:["01 茶水间",606,122,580,91],
   storage:["02 杂物室",736,113,809,90],
   staff:["杂物室隐形门",669,119,702,111]
  });
 }
 if(original)delete locations.entrance;
 if(straight||original){
- const label=straight?"直入方案":"03N.1 原案";
+ const label=straight?"03N.1B 修订 02":"03N.1 原案";
  document.title=label+" · 办公室三维漫游";
  $("status").textContent="正在打开"+label;
  $("view").setAttribute("aria-label",label+"三维漫游");
@@ -112,8 +113,8 @@ async function init(){
  renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFShadowMap;
  renderer.shadowMap.autoUpdate=false;
  const [model,bounds,{sky,byKey}]=await Promise.all([
-  new GLTFLoader().loadAsync(new URL(prefix+"-office.glb?v=03n3",assetRoot).href),
-  data(prefix+"-collision.json?v=03n3"),data("../design/material-library.json").then(lib=>loadSurfaceSet(lib,assetRoot,renderer,mobile))
+  new GLTFLoader().loadAsync(new URL(prefix+"-office.glb?v=03nb-r2",assetRoot).href),
+  data(prefix+"-collision.json?v=03nb-r2"),data("../design/material-library.json").then(lib=>loadSurfaceSet(lib,assetRoot,renderer,mobile))
  ]);
  sky.mapping=THREE.EquirectangularReflectionMapping;scene.environment=sky;
  scene.environmentIntensity=.72;scene.environmentRotation.y=2.0;
@@ -216,6 +217,9 @@ async function init(){
   if(!value){bird.position.set(0,43,19);orbit.target.set(0,0,6.3);bird.zoom=1;bird.updateProjectionMatrix();orbit.update();}
   $("mode").textContent=value?"全层鸟瞰":"返回室内";$("mode").setAttribute("aria-pressed",String(!value));
   $("location").textContent=value?locations[lastLocation][0]:"全层鸟瞰";
+  if(value&&straight&&roomSizes[lastLocation]){
+   $("location").textContent+=" · 宽 × 深约 "+roomSizes[lastLocation]+" 米";
+  }
   $("help").textContent=value?(mobile?"左侧滑动行走　·　右侧滑动转向":"WASD 行走　·　拖动转向"):"拖动旋转　·　缩放查看";
  }
  menu.onchange=()=>move(menu.value);
@@ -227,7 +231,8 @@ async function init(){
  }
  resize();window.addEventListener("resize",resize);orbit.addEventListener("change",()=>dirty=true);
  const id=new URLSearchParams(location.hash.slice(1)).get("room");
- move(Object.hasOwn(locations,id)?id:({'studio-a':'studio','studio-b':'studio'}[id]||'arrival'));
+ const previousStation=straight&&(id==="westlounge"||id==="pantry")?"row4":null;
+ move(Object.hasOwn(locations,id)?id:previousStation||({'studio-a':'studio','studio-b':'studio'}[id]||'arrival'));
  if(id==='overview')setMode(false);
  $("mode").disabled=false;menu.disabled=false;
  let prev=performance.now(),snapshot="";

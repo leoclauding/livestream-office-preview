@@ -50,11 +50,17 @@ def table(x,y,w,d,h=.75,top='oak'):
     slab('Table top',x,y,w,d,h-.052,.052,top,.024)
     for side in (-1,1):part('Trestle',x+side*w*.32,y,max(2,w*.065),d*.66,.026,h-.08,'wood')
     part('Stretcher',x,y,w*.68,1.3,.28,.05,'bronze')
+args=sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else []
+straight='--straight' in args
+if straight and set(args)-{'--straight','--photos','--images-only'}:
+    raise ValueError('Straight layout supports --photos and --images-only')
+office_split=259 if straight else 246
+desk_banks=(280,393,493,607) if straight else (280,393,493)
 # Slabs follow the actual mirrored footprint.
 for x,y,w,d in [(644,196.5,1200,269),(139,359.5,190,57)]:
     part('Floor',x,y,w,d,-.14,.14,'lobbyMarble',.003)
     part('Roof ceiling',x,y,w,d,3.21,.12,'white',.001)
-for x,y,w,d in [(111,154,131,181),(111,317,131,139),(1164,269,156,120),(1164,134,156,141),(1016,97,132,65)]:
+for x,y,w,d in [(111,154+(office_split-246)/2,131,181+office_split-246),(111,317+(office_split-246)/2,131,139-(office_split-246)),(1164,269,156,120),(1164,134,156,141),(1016,97,132,65)]:
     part('Room floor',x,y,w,d,.001,.012,'oak' if x!=1016 else 'carpet')
 # Each span is drawn only once. Open doors leave the clear width on the plan.
 def wall(x,y,X,Y,style='white'):
@@ -107,19 +113,15 @@ def ay(y):
 west,east=ax(core['westFace']),ax(core['eastFace'])
 mouth,end=ay(core['northEnd']),ay(core['southEnd'])
 axis=(west+east)/2
-args=sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else []
-straight='--straight' in args
-if straight and set(args)-{'--straight','--photos','--images-only'}:
-    raise ValueError('Straight layout supports --photos and --images-only')
 entry_x=axis if straight else 657
 desk_width=122
 stock_west=entry_x-desk_width/2 if straight else 598.5
 stock_east=entry_x+desk_width/2 if straight else 717.5
 north_piers=(57,361,644,928,1231)
-north_cuts=[44,178,566,644,stock_west,stock_east,948,1084,1244] if straight else [44,178,598.5,717.5,831,948,1084,1244]
+north_cuts=[44,178,stock_west,stock_east,948,1084,1244] if straight else [44,178,598.5,717.5,831,948,1084,1244]
 for u,v in zip(north_cuts,north_cuts[1:]):
     span(u,v,62,True,holes=[(x-13,x+13) for x in north_piers],finish='window')
-wall(44,92,44,246,'window');wall(44,246,44,388,'window')
+wall(44,92,44,office_split,'window');wall(44,office_split,44,388,'window')
 wall(1244,92,1244,207,'window');wall(1244,207,1244,331,'window')
 span(234,1244,331,True,holes=[(entry_x-34,entry_x+34)])
 # The door hardware and clear glazing are batched by leaf for the interactive hinges.
@@ -149,16 +151,13 @@ for name,hinge in entry_hinges.items():
             bar(name+' mount',handle_x,331,z,handle_x,handle_y,z,.011,'bronze')
 wall(44,388,234,388);wall(234,331,234,388)
 span(62,388,178,False,holes=[(158,188),(273,303)],finish='glass')
-wall(44,246,178,246)
+wall(44,office_split,178,office_split)
 span(62,132,stock_west,False,holes=[(99,127)],finish='wood')
 wall(stock_west,132,stock_east,132,'wood')
 wall(stock_east,62,stock_east,132,'wood')
 if straight:
-    # Staff alcove between the pantry and storage opens directly to the lobby.
-    wall(566,62,566,132,'glass')
-    wall(644,62,644,132)
     part('StockPocket',stock_west-.85,113,1.0,27.85,0,2.42,'wood',.003)
-    service_fronts=[(566,644,593),(stock_east,948,841),(948,1084,963)]
+    service_fronts=[(stock_east,948,841),(948,1084,963)]
 else:
     wall(831,62,831,132)
     service_fronts=[(717.5,831,740),(831,948,876.5),(948,1084,963)]
@@ -234,7 +233,7 @@ for j in range(7):
     for xx in range(70+(j%2)*29,1240,63):
         part('Stone joint',xx,yy+min(40,331-yy)/2,.045,min(40,331-yy),.001,.001,'80796d',0)
 # Main office, desks face their shared spine; one full-scale workstation per person.
-for cx in (280,393,493):
+for cx in desk_banks:
     first=110
     # Continue the paired desktops up to the north glazing. Seating stays south of the pier.
     for sign in (-1,1):
@@ -294,15 +293,15 @@ def credenza(x,y,width,faces_south):
         part('Pull',xx,y+face*6.45,3.4,.45,.59,.022,'bronze')
     for i in range(3):
         part('Bound catalogue',x-width*.28+i*.5,y,7,5,.76+i*.025,.024,['cream','sage','sand'][i])
-credenza(122,237,86,False)
+credenza(122,office_split-9,86,False)
 credenza(134,378,57,False)
 # Art is mounted on the solid south wall. The window and glazed partitions remain open.
 part('Framed print',131,385.7,52,1.2,1.05,.86,'wood')
 part('Print ground',131,384.9,49,.2,1.08,.80,'cream')
 for px,w,h,col in [(118,7,.42,'sage'),(128,9,.25,'honed'),(142,12,.49,'rust')]:
     part('Print shape',px,384.7,w,.14,1.19,h,col)
-furniture('director two settee',104,262,180,lambda:lib['sofa'](0,0,1.78,'linen',facing=1))
-solid(104,262,53.4,25)
+furniture('director two settee',104,office_split+16,180,lambda:lib['sofa'](0,0,1.78,'linen',facing=1))
+solid(104,office_split+16,53.4,25)
 def task_lamp(x,y):
     disk('Task lamp base',x,y,.795,2.4,.035,'bronze')
     bar('Lamp arm',x,y,.82,x,y,1.09,.012,'bronze')
@@ -315,13 +314,6 @@ for x,y,w,turn in [(916,208.5,2.3,180),(985.5,240,1.63,90)]:
     solid(x,y,w*30 if turn==180 else 26,26 if turn==180 else w*30)
 part('Lounge rug',937,230,132,81,.008,.016,'rug')
 lib['round_table'](*xy(922,245),.35,.37,'honed');solid(922,245,20,20)
-if straight:
-    # An inward-facing group leaves the approach to reception and the desk aisles clear.
-    part('West lounge rug',616,226,107,86,.008,.016,'rug')
-    furniture('west lounge settee',616,197,180,lambda:lib['sofa'](0,0,2.10,'linen',facing=1))
-    solid(616,197,63,26)
-    for x in (593,639):seat(x,253,0)
-    lib['round_table'](*xy(616,226),.39,.39,'honed');solid(616,226,23.4,23.4)
 # Stone base, floating walnut counter and bronze shadow joints.
 def counter(x,y,w,d,h,cap_overhang=1.4):
     slab('Recessed plinth',x,y,w-3,d-3,0,.11,'bronze')
@@ -384,28 +376,29 @@ interview_x=881 if straight else 785
 lib['round_table'](*xy(interview_x,92),.43,.69)
 if straight:solid(interview_x,92,25.8,25.8)
 seat(interview_x-25,92,-90);seat(interview_x+24,92,90)
-pantry_w=577 if straight else 842
-pantry_e=633 if straight else 937
-for x,face,center,length in [(pantry_w,1,102,44),(pantry_e,-1,112,32)]:
-    slab('Pantry recessed foot',x,center,15,length-2,0,.10,'bronze')
-    part('Pantry case',x,center,16.4,length,.10,.75,'wood')
-    part('Dry service counter',x,center,17.5,length,.85,.04,'honed')
-    for i in range(3):
-        cy=center+(i-1)*length/3
-        part('Side cupboard door',x+face*8.3,cy,.5,length/3-.5,.13,.69,'oak')
-        part('Pull',x+face*8.7,cy,.35,4.3,.73,.018,'bronze')
-for z in (1.36,1.68):
-    part('Cup shelf',pantry_w-2,104,9,37,z,.035,'oak')
-    for y in (92,101,110,118):
-        disk('Stoneware cup',pantry_w-1,y,z+.035,1.35,.085,'cream')
-part('Espresso machine',pantry_w+1,89,8,10,.89,.33,'steel')
-part('Coffee spout',pantry_w+5.3,89,.8,3,1.06,.06,'bronze')
-part('Drip tray',pantry_w+6,89,3,6,.891,.026,'steel')
-disk('Electric kettle',pantry_w,112,.892,2.9,.21,'bronze')
-disk('Kettle lid',pantry_w,112,1.102,2.7,.016,'steel')
-bar('Kettle handle',pantry_w,115,1.06,pantry_w,116,.95,.011,'frame')
-for y in (101,107,113):disk('Dry goods canister',pantry_e+1,y,.892,1.9,.19,'cream')
-part('Serving tray',pantry_e,122,10,8,.892,.027,'wood')
+if not straight:
+    pantry_w=842
+    pantry_e=937
+    for x,face,center,length in [(pantry_w,1,102,44),(pantry_e,-1,112,32)]:
+        slab('Pantry recessed foot',x,center,15,length-2,0,.10,'bronze')
+        part('Pantry case',x,center,16.4,length,.10,.75,'wood')
+        part('Dry service counter',x,center,17.5,length,.85,.04,'honed')
+        for i in range(3):
+            cy=center+(i-1)*length/3
+            part('Side cupboard door',x+face*8.3,cy,.5,length/3-.5,.13,.69,'oak')
+            part('Pull',x+face*8.7,cy,.35,4.3,.73,.018,'bronze')
+    for z in (1.36,1.68):
+        part('Cup shelf',pantry_w-2,104,9,37,z,.035,'oak')
+        for y in (92,101,110,118):
+            disk('Stoneware cup',pantry_w-1,y,z+.035,1.35,.085,'cream')
+    part('Espresso machine',pantry_w+1,89,8,10,.89,.33,'steel')
+    part('Coffee spout',pantry_w+5.3,89,.8,3,1.06,.06,'bronze')
+    part('Drip tray',pantry_w+6,89,3,6,.891,.026,'steel')
+    disk('Electric kettle',pantry_w,112,.892,2.9,.21,'bronze')
+    disk('Kettle lid',pantry_w,112,1.102,2.7,.016,'steel')
+    bar('Kettle handle',pantry_w,115,1.06,pantry_w,116,.95,.011,'frame')
+    for y in (101,107,113):disk('Dry goods canister',pantry_e+1,y,.892,1.9,.19,'cream')
+    part('Serving tray',pantry_e,122,10,8,.892,.027,'wood')
 # Production set: camera faces east towards the desk and blackout wall.
 furniture('camera',991,94,-90,lambda:lib['tripod'](0,0));solid(991,94,17,17)
 table(1055,96,17,47,.88,'honed')
@@ -508,7 +501,7 @@ for x,y,r,z in [(917,228,22,2.93),(1136,102,11,2.52),(interview_x-3,94,8,2.52)]:
     disk('Roof bronze drum',x,y,z,r,.095,'bronze')
     disk('Roof opal lens',x,y,z-.016,r-.65,.019,'warm')
     bar('Roof cable',x,y,z+.08,x,y,3.20,.009,'bronze')
-for x,y,w,d in [(display_center,311,display_width-4,1.3),(1168,266,56,1.5),(rx,200,85,1.5),(1210,152,1.6,70),(280,171,1.5,182),(393,171,1.5,182),(493,171,1.5,182)]:
+for x,y,w,d in [(display_center,311,display_width-4,1.3),(1168,266,56,1.5),(rx,200,85,1.5),(1210,152,1.6,70)]+[(cx,171,1.5,182) for cx in desk_banks]:
     part('Roof light housing',x,y,w+1,d+1,2.82,.07,'bronze')
     part('Roof light lens',x,y,w,d,2.809,.015,'warm')
     for s in [-.38,.38]:bar('Roof cable',x+s*w,y+s*d,2.89,x+s*w,y+s*d,3.21,.008,'bronze')
@@ -568,7 +561,7 @@ model_prefix='03n-straight' if straight else '03l'
 if '--cache' in args:bpy.ops.wm.save_as_mainfile(filepath=str(Path(gettempdir())/'office-03l-render.blend'))
 if straight and '--photos' in args:
     sc.cycles.samples=24;sc.render.resolution_x=1280;sc.render.resolution_y=800
-    photo('03n-straight-reception',(entry_x-14,308,1.60),(entry_x-28,168,1.31),22)
+    photo('03n-straight-reception',(815,306,1.64),(677,175,1.23),19)
 if not straight and '--photos' in args:
     sc.cycles.samples=32;sc.cycles.adaptive_threshold=.045
     sc.render.resolution_x=1440;sc.render.resolution_y=900
